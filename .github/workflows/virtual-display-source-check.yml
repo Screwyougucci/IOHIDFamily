@@ -1,0 +1,55 @@
+name: Virtual display source regression checks
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - research/virtual-display-cross-client-regression
+    paths:
+      - "IOHIDSystem/IOHIDUserClient.cpp"
+      - "IOHIDSystem/IOHIDSystem.cpp"
+      - "research/**"
+      - ".github/workflows/virtual-display-source-check.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  source-regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check selector dispatch and source-review anchors
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          uc = Path("IOHIDSystem/IOHIDUserClient.cpp").read_text()
+          sys = Path("IOHIDSystem/IOHIDSystem.cpp").read_text()
+
+          checks = {
+              "parameter client selector 7 registration": r"IOHIDParamUserClient::extRegisterVirtualDisplay",
+              "parameter client selector 8 unregistration": r"IOHIDParamUserClient::extUnregisterVirtualDisplay",
+              "parameter client selector 9 bounds": r"IOHIDParamUserClient::extSetVirtualDisplayBounds",
+              "parameter client derives from IOUserClient2022": r"class\s+IOHIDParamUserClient\s*:\s*public\s+IOUserClient2022",
+              "registration implementation": r"IOHIDSystem::extRegisterVirtualDisplay",
+              "unregistration implementation": r"IOHIDSystem::extUnregisterVirtualDisplay",
+              "bounds implementation": r"IOHIDSystem::extSetVirtualDisplayBounds",
+              "unregister gated implementation": r"IOHIDSystem::unregisterScreenGated",
+              "bounds gated implementation": r"IOHIDSystem::setDisplayBoundsGated",
+          }
+
+          sources = {"uc": uc, "sys": sys}
+          failures = []
+          for label, pattern in checks.items():
+              source = uc if label.startswith("parameter client") else sys
+              if not re.search(pattern, source):
+                  failures.append(label)
+
+          if failures:
+              raise SystemExit("Missing source anchors: " + ", ".join(failures))
+
+          print("PASS: expected source-review anchors exist.")
+          print("NOTE: this is a source-shape check, not a runtime exploit test or security verdict.")
+          PY
