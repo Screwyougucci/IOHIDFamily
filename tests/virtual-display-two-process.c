@@ -1,8 +1,10 @@
 #include <IOKit/IOKitLib.h>
 #include <CoreFoundation/CoreFoundation.h>
 #include <mach/mach.h>
+#include <mach/mach_error.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 #include <stdlib.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -46,7 +48,12 @@ static int child_attempt_unregister(uint64_t token) {
     return kr == KERN_SUCCESS ? 0 : 21;
 }
 
-int main(void) {
+int main(int argc, char **argv) {
+    if (argc == 3 && strcmp(argv[1], "--child") == 0) {
+        uint64_t token = strtoull(argv[2], NULL, 10);
+        return child_attempt_unregister(token);
+    }
+
     io_connect_t owner = open_param_connection();
     if (owner == MACH_PORT_NULL) {
         fprintf(stderr, "RESULT: PARAM_OPEN_DENIED_OR_SERVICE_NOT_READY\n");
@@ -78,7 +85,11 @@ int main(void) {
         return 2;
     }
     if (child == 0) {
-        _exit(child_attempt_unregister(token));
+        char token_text[32];
+        snprintf(token_text, sizeof(token_text), "%llu", (unsigned long long)token);
+        execl(argv[0], argv[0], "--child", token_text, (char *)NULL);
+        perror("exec child probe");
+        _exit(127);
     }
 
     int status = 0;
