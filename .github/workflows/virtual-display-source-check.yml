@@ -33,7 +33,7 @@ jobs:
               ("selector 7 registration mapping", uc, r"/\*\s*7\s*\*/\s*\{[^\n]*IOHIDSystem::extRegisterVirtualDisplay"),
               ("selector 8 unregistration mapping", uc, r"/\*\s*8\s*\*/\s*\{[^\n]*IOHIDSystem::extUnregisterVirtualDisplay"),
               ("selector 9 bounds mapping", uc, r"/\*\s*9\s*\*/\s*\{[^\n]*IOHIDSystem::extSetVirtualDisplayBounds"),
-              ("parameter client derives from IOUserClient2022", uc, r"class\s+IOHIDParamUserClient\s*:\s*public\s+IOUserClient2022"),
+              ("parameter client derives from IOUserClient2022", header, r"class\s+IOHIDParamUserClient\s*:\s*public\s+IOUserClient2022"),
               ("registration implementation", sys, r"IOHIDSystem::extRegisterVirtualDisplay"),
               ("unregistration implementation", sys, r"IOHIDSystem::extUnregisterVirtualDisplay"),
               ("bounds implementation", sys, r"IOHIDSystem::extSetVirtualDisplayBounds"),
