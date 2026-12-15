@@ -1,0 +1,35 @@
+name: Virtual display two-process runtime probe
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - research/virtual-display-cross-client-regression
+    paths:
+      - "tests/virtual-display-two-process.c"
+      - ".github/workflows/virtual-display-runtime-probe.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  macos-runtime-probe:
+    runs-on: macos-14
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile unentitled IOKit probe
+        run: |
+          clang -Wall -Wextra -Werror tests/virtual-display-two-process.c \
+            -framework IOKit -framework CoreFoundation \
+            -o /tmp/virtual-display-two-process
+      - name: Run isolated synthetic-display cross-process test
+        run: |
+          set +e
+          /tmp/virtual-display-two-process
+          rc=$?
+          if [ "$rc" -eq 77 ]; then
+            echo "::warning::Runtime environment could not exercise IOHIDSystem; result is inconclusive."
+            exit 0
+          fi
+          exit "$rc"
