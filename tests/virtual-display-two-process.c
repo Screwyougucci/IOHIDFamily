@@ -9,7 +9,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#define HID_PARAM_CONNECT_TYPE 1u
+#define HID_PARAM_CONNECT_TYPE 1u // IOHIDParamConnectType
 #define SEL_REGISTER_VIRTUAL_DISPLAY 7u
 #define SEL_UNREGISTER_VIRTUAL_DISPLAY 8u
 #define SEL_SET_VIRTUAL_DISPLAY_BOUNDS 9u
