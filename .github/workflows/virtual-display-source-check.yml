@@ -27,6 +27,7 @@ jobs:
 
           uc = Path("IOHIDSystem/IOHIDUserClient.cpp").read_text()
           sys = Path("IOHIDSystem/IOHIDSystem.cpp").read_text()
+          header = Path("IOHIDSystem/IOHIDUserClient.h").read_text()
 
           checks = [
               ("selector 7 registration mapping", uc, r"/\*\s*7\s*\*/\s*\{[^\n]*IOHIDSystem::extRegisterVirtualDisplay"),
