@@ -27,6 +27,10 @@ jobs:
           clang --version
       - name: Compile unentitled IOKit probe
         run: |
+          echo "Testing cross-process unregister using the dynamically allocated synthetic token."
+        shell: bash
+      - name: Build probe binary
+        run: |
           clang -Wall -Wextra -Werror tests/virtual-display-two-process.c \
             -framework IOKit -framework CoreFoundation \
             -o /tmp/virtual-display-two-process
