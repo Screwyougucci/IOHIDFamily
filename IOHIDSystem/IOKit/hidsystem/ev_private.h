@@ -122,7 +122,8 @@ typedef volatile struct _evScreen {
         should be functional (uniquely bidirectional), but the mapping is likely not continuous (if as x->a,
         f(x)->f(a), then the mapping is continuous) in cases where display space isn't the same as desktop space.
     */
-    pid_t               creator_pid;    /* we must track the creators manually */
+    pid_t               creator_pid;    /* diagnostic PID; not an authorization identity */
+    uint64_t            creator_uniqueid; /* stable identity; prevents PID-reuse ownership */
     IOGBounds           scratch[2];
 } EvScreen;
 

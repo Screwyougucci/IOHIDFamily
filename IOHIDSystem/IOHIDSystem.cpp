@@ -1100,6 +1100,21 @@ IOHIDSystem::doRegisterScreen(IOHIDSystem *self,
 #endif
 
 ////////////////////////////////////////////////////////////////////////////
+// Return the stable process identity for the current caller. Unlike a PID,
+// this value is not reused when the process exits and another process starts.
+static uint64_t currentProcessUniqueID(void)
+{
+    proc_t process = proc_self();
+    if (!process) {
+        return 0;
+    }
+
+    uint64_t uniqueID = proc_uniqueid(process);
+    proc_rele(process);
+    return uniqueID;
+}
+
+////////////////////////////////////////////////////////////////////////////
 IOReturn
 IOHIDSystem::registerScreenGated(IOGraphicsDevice *io_gd,
                                  IOGBounds *boundsPtr,
@@ -1125,16 +1140,20 @@ IOHIDSystem::registerScreenGated(IOGraphicsDevice *io_gd,
         }
         else if (screen_ptr->creator_pid) {
             proc_t isStillAlive = proc_find(screen_ptr->creator_pid);
-            if (isStillAlive) {
-                // Still in use.
+            if (isStillAlive && proc_uniqueid(isStillAlive) == screen_ptr->creator_uniqueid) {
+                // The original creator process is still alive.
                 screen_ptr = NULL;
                 proc_rele(isStillAlive);
             }
             else {
-                // Dead head.
-                log_screen_reg("Screen %d recycled from pid %d", i, screen_ptr->creator_pid);
+                // The PID is gone or has been reused by a different process.
+                log_screen_reg("Screen %d recycled from stale creator pid %d", i, screen_ptr->creator_pid);
+                if (isStillAlive) {
+                    proc_rele(isStillAlive);
+                }
                 *index = i;
                 screen_ptr->creator_pid = 0;
+                screen_ptr->creator_uniqueid = 0;
                 screen_ptr->displayBounds = NULL;
                 screen_ptr->desktopBounds = NULL;
             }
@@ -1161,6 +1180,7 @@ IOHIDSystem::registerScreenGated(IOGraphicsDevice *io_gd,
         screen_ptr->displayBounds = boundsPtr;
         screen_ptr->desktopBounds = virtualBoundsPtr;
         screen_ptr->creator_pid = 0; // kernel made
+        screen_ptr->creator_uniqueid = 0;
 
         // Update our idea of workSpace bounds
         if ( boundsPtr->minx < workSpace.minx )
@@ -1192,6 +1212,7 @@ IOHIDSystem::registerScreenGated(IOGraphicsDevice *io_gd,
         screen_ptr->displayBounds = (IOGBounds*)screen_ptr->scratch;
         screen_ptr->desktopBounds = screen_ptr->displayBounds + 1;
         screen_ptr->creator_pid = proc_selfpid();
+        screen_ptr->creator_uniqueid = currentProcessUniqueID();
 
         // default the bounds to lala land
         screen_ptr->displayBounds->minx = screen_ptr->desktopBounds->minx = screen_ptr->displayBounds->miny = screen_ptr->desktopBounds->miny = -30001;
@@ -1234,7 +1255,7 @@ IOHIDSystem::extUnregisterVirtualDisplay(void* token_ptr,void*,void*,void*,void*
     uintptr_t token = (uintptr_t)token_ptr;
     uintptr_t index = token - SCREENTOKEN;
     if (index < EV_MAX_SCREENS) {
-        result = cmdGate->runAction((IOCommandGate::Action)doUnregisterScreen, (void *)index, (void *)(uintptr_t)proc_selfpid());
+        result = cmdGate->runAction((IOCommandGate::Action)doUnregisterScreen, (void *)index, (void *)(uintptr_t)currentProcessUniqueID());
     }
     else {
         HIDLogError("called with invalid token %d.", (int)token);
@@ -1250,13 +1271,13 @@ IOReturn IOHIDSystem::doUnregisterScreen (IOHIDSystem *self, void * arg0, void *
                         /* IOCommandGate::Action */
 {
     uintptr_t index = (uintptr_t) arg0;
-    int caller_pid = (int)(uintptr_t)arg1;
+    uint64_t caller_uniqueid = (uint64_t)(uintptr_t)arg1;
 
-    return self->unregisterScreenGated((int)index, caller_pid);
+    return self->unregisterScreenGated((int)index, caller_uniqueid);
 }
 
 ////////////////////////////////////////////////////////////////////////////
-IOReturn IOHIDSystem::unregisterScreenGated(int index, int caller_pid)
+IOReturn IOHIDSystem::unregisterScreenGated(int index, uint64_t caller_uniqueid)
 {
     IOReturn result = kIOReturnSuccess;
     log_screen_reg("%s %d %d\n", __func__, index, screens);
@@ -1267,7 +1288,7 @@ IOReturn IOHIDSystem::unregisterScreenGated(int index, int caller_pid)
     else {
         EvScreen *screen_ptr = evScreen+index;
 
-        if (screen_ptr->displayBounds && caller_pid && screen_ptr->creator_pid != caller_pid) {
+        if (screen_ptr->displayBounds && caller_uniqueid && screen_ptr->creator_uniqueid != caller_uniqueid) {
             result = kIOReturnNotPermitted;
         }
         else if (screen_ptr->displayBounds) {
@@ -1278,6 +1299,7 @@ IOReturn IOHIDSystem::unregisterScreenGated(int index, int caller_pid)
             screen_ptr->desktopBounds = NULL;
             screen_ptr->displayBounds = NULL;
             screen_ptr->creator_pid = 0;
+            screen_ptr->creator_uniqueid = 0;
 
             // Put the cursor someplace reasonable if it was on the destroyed screen
             cursorScreens &= ~(1 << index);
@@ -1301,7 +1323,7 @@ IOHIDSystem::extSetVirtualDisplayBounds(void* token_ptr,void* minx,void* maxx,vo
     log_screen_reg("%s: set bounds on token %lu\n", __PRETTY_FUNCTION__, token);
     if (index < EV_MAX_SCREENS) {
         IOGBounds tempBounds = { (SInt16)(uintptr_t) minx, (SInt16)(uintptr_t) maxx, (SInt16)(uintptr_t) miny, (SInt16)(uintptr_t) maxy };
-        result = cmdGate->runAction((IOCommandGate::Action)doSetDisplayBounds, (void*) index, (void*) &tempBounds, (void *)(uintptr_t)proc_selfpid());
+        result = cmdGate->runAction((IOCommandGate::Action)doSetDisplayBounds, (void*) index, (void*) &tempBounds, (void *)(uintptr_t)currentProcessUniqueID());
     }
     else {
         HIDLogError("called with invalid token %d.", (int)token);
@@ -1317,14 +1339,14 @@ IOHIDSystem::doSetDisplayBounds (IOHIDSystem *self, void * arg0, void * arg1, vo
 {
     uintptr_t index = (uintptr_t) arg0;
     IOGBounds *tempBounds = (IOGBounds*) arg1;
-    int caller_pid = (int)(uintptr_t)arg2;
+    uint64_t caller_uniqueid = (uint64_t)(uintptr_t)arg2;
 
-    return self->setDisplayBoundsGated((UInt32)index, tempBounds, caller_pid);
+    return self->setDisplayBoundsGated((UInt32)index, tempBounds, caller_uniqueid);
 }
 
 ////////////////////////////////////////////////////////////////////////////
 IOReturn
-IOHIDSystem::setDisplayBoundsGated (UInt32 index, IOGBounds *tempBounds, int caller_pid)
+IOHIDSystem::setDisplayBoundsGated (UInt32 index, IOGBounds *tempBounds, uint64_t caller_uniqueid)
 {
     IOReturn result = kIOReturnSuccess;
     log_screen_reg("%s ((%d,%d),(%d,%d))\n", __func__, tempBounds->minx, tempBounds->miny, tempBounds->maxx, tempBounds->maxy);
@@ -1343,7 +1365,7 @@ IOHIDSystem::setDisplayBoundsGated (UInt32 index, IOGBounds *tempBounds, int cal
             HIDLogError("called with invalid index %d", (int)index);
             result = kIOReturnBadArgument;
         }
-        else if (screen_ptr->creator_pid != caller_pid) {
+        else if (screen_ptr->creator_uniqueid != caller_uniqueid) {
             result = kIOReturnNotPermitted;
         }
         else {

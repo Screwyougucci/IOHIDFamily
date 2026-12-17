@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-"""Static regression checks for IOHIDSystem virtual-display ownership guards.
+"""Static regression checks for virtual-display process ownership.
 
-These checks validate the patched source structure. They do not execute a rebuilt
-kernel; runtime validation must be performed on a kernel containing this patch.
+These validate source structure only. They do not execute a rebuilt kernel.
 """
 from pathlib import Path
 import re
@@ -10,6 +9,7 @@ import sys
 
 source = Path("IOHIDSystem/IOHIDSystem.cpp").read_text()
 header = Path("IOHIDSystem/IOKit/hidsystem/IOHIDSystem.h").read_text()
+ev_header = Path("IOHIDSystem/IOKit/hidsystem/ev_private.h").read_text()
 
 def require(pattern: str, text: str, message: str) -> None:
     if not re.search(pattern, text, re.S):
@@ -17,42 +17,54 @@ def require(pattern: str, text: str, message: str) -> None:
         sys.exit(1)
     print(f"PASS: {message}")
 
-# Public selector paths capture the calling process and pass it through the
-# command gate, so the check runs while screen state is serialized.
 require(
-    r"extUnregisterVirtualDisplay[\s\S]{0,900}?runAction\(\(IOCommandGate::Action\)doUnregisterScreen,\s*\(void \*\)index,\s*\(void \*\)\(uintptr_t\)proc_selfpid\(\)\)",
+    r"currentProcessUniqueID\(void\)[\s\S]{0,350}?proc_self\(\)[\s\S]{0,180}?proc_uniqueid\(process\)[\s\S]{0,120}?proc_rele\(process\)",
     source,
-    "selector 8 forwards caller PID into the gated unregister operation",
+    "caller identity uses a referenced process unique ID and releases its process reference",
 )
 require(
-    r"extSetVirtualDisplayBounds[\s\S]{0,900}?runAction\(\(IOCommandGate::Action\)doSetDisplayBounds,\s*\(void\*\) index,\s*\(void\*\) &tempBounds,\s*\(void \*\)\(uintptr_t\)proc_selfpid\(\)\)",
+    r"extUnregisterVirtualDisplay[\s\S]{0,900}?runAction\(\(IOCommandGate::Action\)doUnregisterScreen,\s*\(void \*\)index,\s*\(void \*\)\(uintptr_t\)currentProcessUniqueID\(\)\)",
     source,
-    "selector 9 forwards caller PID into the gated bounds operation",
+    "selector 8 forwards the caller unique ID through the command gate",
 )
 require(
-    r"unregisterScreenGated\(int index, int caller_pid\)[\s\S]{0,700}?screen_ptr->creator_pid != caller_pid[\s\S]{0,120}?kIOReturnNotPermitted",
+    r"extSetVirtualDisplayBounds[\s\S]{0,900}?runAction\(\(IOCommandGate::Action\)doSetDisplayBounds,\s*\(void\*\) index,\s*\(void\*\) &tempBounds,\s*\(void \*\)\(uintptr_t\)currentProcessUniqueID\(\)\)",
     source,
-    "unregister rejects a non-owner inside the command gate",
+    "selector 9 forwards the caller unique ID through the command gate",
 )
 require(
-    r"setDisplayBoundsGated \(UInt32 index, IOGBounds \*tempBounds, int caller_pid\)[\s\S]{0,1000}?screen_ptr->creator_pid != caller_pid[\s\S]{0,120}?kIOReturnNotPermitted",
+    r"unregisterScreenGated\(int index, uint64_t caller_uniqueid\)[\s\S]{0,700}?creator_uniqueid != caller_uniqueid[\s\S]{0,120}?kIOReturnNotPermitted",
     source,
-    "bounds updates reject a non-owner inside the command gate",
+    "unregister rejects a non-owner by stable process identity",
 )
 require(
-    r"doUnregisterScreen \(IOHIDSystem \*self, void \* arg0, void \* arg1\)[\s\S]{0,250}?unregisterScreenGated\(\(int\)index, caller_pid\)",
+    r"setDisplayBoundsGated \(UInt32 index, IOGBounds \*tempBounds, uint64_t caller_uniqueid\)[\s\S]{0,1000}?creator_uniqueid != caller_uniqueid[\s\S]{0,120}?kIOReturnNotPermitted",
     source,
-    "unregister callback carries the caller PID into the gated implementation",
+    "bounds updates reject a non-owner by stable process identity",
 )
 require(
-    r"doSetDisplayBounds \(IOHIDSystem \*self, void \* arg0, void \* arg1, void \* arg2\)[\s\S]{0,300}?setDisplayBoundsGated\(\(UInt32\)index, tempBounds, caller_pid\)",
+    r"proc_find\(screen_ptr->creator_pid\)[\s\S]{0,220}?proc_uniqueid\(isStillAlive\) == screen_ptr->creator_uniqueid",
     source,
-    "bounds callback carries the caller PID into the gated implementation",
+    "stale-slot detection distinguishes a reused PID from the original creator",
 )
 require(
-    r"doUnregisterScreen \(IOHIDSystem \*self, void \* arg0, void \* arg1\);[\s\S]{0,180}?unregisterScreenGated \(int index, int caller_pid\);[\s\S]{0,180}?doSetDisplayBounds \(IOHIDSystem \*self, void \* arg0, void \* arg1, void \* arg2\);[\s\S]{0,180}?setDisplayBoundsGated \(UInt32 index, IOGBounds \*bounds, int caller_pid\);",
+    r"creator_pid;[\s\S]{0,180}?creator_uniqueid;",
+    ev_header,
+    "screen state stores diagnostic PID and stable creator identity",
+)
+require(
+    r"doUnregisterScreen \(IOHIDSystem \*self, void \* arg0, void \* arg1\)[\s\S]{0,250}?unregisterScreenGated\(\(int\)index, caller_uniqueid\)",
+    source,
+    "unregister callback carries the unique ID into the gated implementation",
+)
+require(
+    r"doSetDisplayBounds \(IOHIDSystem \*self, void \* arg0, void \* arg1, void \* arg2\)[\s\S]{0,300}?setDisplayBoundsGated\(\(UInt32\)index, tempBounds, caller_uniqueid\)",
+    source,
+    "bounds callback carries the unique ID into the gated implementation",
+)
+require(
+    r"doUnregisterScreen \(IOHIDSystem \*self, void \* arg0, void \* arg1\);[\s\S]{0,180}?unregisterScreenGated \(int index, uint64_t caller_uniqueid\);[\s\S]{0,180}?doSetDisplayBounds \(IOHIDSystem \*self, void \* arg0, void \* arg1, void \* arg2\);[\s\S]{0,180}?setDisplayBoundsGated \(UInt32 index, IOGBounds \*bounds, uint64_t caller_uniqueid\);",
     header,
-    "header declarations match the updated gated callback signatures",
+    "header declarations match stable-identity callback signatures",
 )
-
 print("SOURCE_OWNERSHIP_REGRESSION_PASS")
