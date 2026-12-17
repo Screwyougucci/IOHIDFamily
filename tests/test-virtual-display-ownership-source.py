@@ -23,14 +23,14 @@ require(
     "caller identity uses a referenced process unique ID and releases its process reference",
 )
 require(
-    r"extUnregisterVirtualDisplay[\s\S]{0,900}?runAction\(\(IOCommandGate::Action\)doUnregisterScreen,\s*\(void \*\)index,\s*\(void \*\)\(uintptr_t\)currentProcessUniqueID\(\)\)",
+    r"extUnregisterVirtualDisplay[\s\S]{0,900}?uint64_t caller_uniqueid = currentProcessUniqueID\(\);[\s\S]{0,120}?if \(!caller_uniqueid\)[\s\S]{0,100}?kIOReturnNotPermitted[\s\S]{0,180}?runAction\(\(IOCommandGate::Action\)doUnregisterScreen,\s*\(void \*\)index,\s*\(void \*\)\(uintptr_t\)caller_uniqueid\)",
     source,
-    "selector 8 forwards the caller unique ID through the command gate",
+    "selector 8 fails closed if caller identity is unavailable and forwards the unique ID",
 )
 require(
-    r"extSetVirtualDisplayBounds[\s\S]{0,900}?runAction\(\(IOCommandGate::Action\)doSetDisplayBounds,\s*\(void\*\) index,\s*\(void\*\) &tempBounds,\s*\(void \*\)\(uintptr_t\)currentProcessUniqueID\(\)\)",
+    r"extSetVirtualDisplayBounds[\s\S]{0,900}?uint64_t caller_uniqueid = currentProcessUniqueID\(\);[\s\S]{0,120}?if \(!caller_uniqueid\)[\s\S]{0,100}?kIOReturnNotPermitted[\s\S]{0,180}?runAction\(\(IOCommandGate::Action\)doSetDisplayBounds,\s*\(void\*\) index,\s*\(void\*\) &tempBounds,\s*\(void \*\)\(uintptr_t\)caller_uniqueid\)",
     source,
-    "selector 9 forwards the caller unique ID through the command gate",
+    "selector 9 fails closed if caller identity is unavailable and forwards the unique ID",
 )
 require(
     r"unregisterScreenGated\(int index, uint64_t caller_uniqueid\)[\s\S]{0,700}?creator_uniqueid != caller_uniqueid[\s\S]{0,120}?kIOReturnNotPermitted",

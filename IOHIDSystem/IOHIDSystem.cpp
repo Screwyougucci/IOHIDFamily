@@ -1255,7 +1255,11 @@ IOHIDSystem::extUnregisterVirtualDisplay(void* token_ptr,void*,void*,void*,void*
     uintptr_t token = (uintptr_t)token_ptr;
     uintptr_t index = token - SCREENTOKEN;
     if (index < EV_MAX_SCREENS) {
-        result = cmdGate->runAction((IOCommandGate::Action)doUnregisterScreen, (void *)index, (void *)(uintptr_t)currentProcessUniqueID());
+        uint64_t caller_uniqueid = currentProcessUniqueID();
+        if (!caller_uniqueid) {
+            return kIOReturnNotPermitted;
+        }
+        result = cmdGate->runAction((IOCommandGate::Action)doUnregisterScreen, (void *)index, (void *)(uintptr_t)caller_uniqueid);
     }
     else {
         HIDLogError("called with invalid token %d.", (int)token);
@@ -1323,7 +1327,11 @@ IOHIDSystem::extSetVirtualDisplayBounds(void* token_ptr,void* minx,void* maxx,vo
     log_screen_reg("%s: set bounds on token %lu\n", __PRETTY_FUNCTION__, token);
     if (index < EV_MAX_SCREENS) {
         IOGBounds tempBounds = { (SInt16)(uintptr_t) minx, (SInt16)(uintptr_t) maxx, (SInt16)(uintptr_t) miny, (SInt16)(uintptr_t) maxy };
-        result = cmdGate->runAction((IOCommandGate::Action)doSetDisplayBounds, (void*) index, (void*) &tempBounds, (void *)(uintptr_t)currentProcessUniqueID());
+        uint64_t caller_uniqueid = currentProcessUniqueID();
+        if (!caller_uniqueid) {
+            return kIOReturnNotPermitted;
+        }
+        result = cmdGate->runAction((IOCommandGate::Action)doSetDisplayBounds, (void*) index, (void*) &tempBounds, (void *)(uintptr_t)caller_uniqueid);
     }
     else {
         HIDLogError("called with invalid token %d.", (int)token);
