@@ -513,11 +513,11 @@ static	IOReturn	doEvClose (IOHIDSystem *self);
         IOReturn	evCloseGated (void);
         IOReturn    evOpenGated(void);
 
-static	IOReturn	doUnregisterScreen (IOHIDSystem *self, void * arg0);
-        IOReturn	unregisterScreenGated (int index);
+static	IOReturn	doUnregisterScreen (IOHIDSystem *self, void * arg0, void * arg1);
+        IOReturn	unregisterScreenGated (int index, int caller_pid);
 
-static	IOReturn	doSetDisplayBounds (IOHIDSystem *self, void * arg0, void * arg1);
-        IOReturn	setDisplayBoundsGated (UInt32 index, IOGBounds *bounds);
+static	IOReturn	doSetDisplayBounds (IOHIDSystem *self, void * arg0, void * arg1, void * arg2);
+        IOReturn	setDisplayBoundsGated (UInt32 index, IOGBounds *bounds, int caller_pid);
 
 static	IOReturn	doCreateShmem (IOHIDSystem *self, void * arg0);
         IOReturn	createShmemGated (void * p1);
