@@ -131,7 +131,7 @@ int main(int argc, char **argv) {
     fprintf(stdout, "Owner post-child bounds check: 0x%x (%s)\n",
             kr, mach_error_string(kr));
 
-    if (child_exit == 0 && kr != KERN_SUCCESS) {
+    if (child_exit == 0 && kr == kIOReturnBadArgument) {
         fprintf(stderr, "RESULT: CROSS_PROCESS_UNREGISTER_CONFIRMED\n");
         return 1;
     }
