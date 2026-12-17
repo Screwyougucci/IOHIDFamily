@@ -81,18 +81,6 @@ int main(int argc, char **argv) {
     fprintf(stdout, "Owner (pid %d) registered synthetic token %llu\n",
             getpid(), (unsigned long long)token);
 
-    // Avoid touching any slot other than the synthetic slot we just created.
-    // If the clean runner did not allocate the first slot, this run cannot
-    // safely establish a no-handoff result and is therefore inconclusive.
-    if (token != FIRST_SCREEN_TOKEN) {
-        fprintf(stdout, "RESULT: INCONCLUSIVE_SYNTHETIC_SLOT_NOT_FIRST\n");
-        uint64_t cleanup[] = { token };
-        IOConnectCallScalarMethod(owner, SEL_UNREGISTER_VIRTUAL_DISPLAY,
-                                  cleanup, 1, NULL, NULL);
-        IOServiceClose(owner);
-        return 77;
-    }
-
     // Control: prove the owner can operate on this exact token before the
     // second process is given a chance to unregister it.
     uint64_t bounds[] = {
