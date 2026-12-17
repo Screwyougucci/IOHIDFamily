@@ -1234,7 +1234,7 @@ IOHIDSystem::extUnregisterVirtualDisplay(void* token_ptr,void*,void*,void*,void*
     uintptr_t token = (uintptr_t)token_ptr;
     uintptr_t index = token - SCREENTOKEN;
     if (index < EV_MAX_SCREENS) {
-        result = cmdGate->runAction((IOCommandGate::Action)doUnregisterScreen, (void *)index);
+        result = cmdGate->runAction((IOCommandGate::Action)doUnregisterScreen, (void *)index, (void *)(uintptr_t)proc_selfpid());
     }
     else {
         HIDLogError("called with invalid token %d.", (int)token);
@@ -1246,16 +1246,17 @@ IOHIDSystem::extUnregisterVirtualDisplay(void* token_ptr,void*,void*,void*,void*
 }
 
 ////////////////////////////////////////////////////////////////////////////
-IOReturn IOHIDSystem::doUnregisterScreen (IOHIDSystem *self, void * arg0)
+IOReturn IOHIDSystem::doUnregisterScreen (IOHIDSystem *self, void * arg0, void * arg1)
                         /* IOCommandGate::Action */
 {
     uintptr_t index = (uintptr_t) arg0;
+    int caller_pid = (int)(uintptr_t)arg1;
 
-    return self->unregisterScreenGated((int)index);
+    return self->unregisterScreenGated((int)index, caller_pid);
 }
 
 ////////////////////////////////////////////////////////////////////////////
-IOReturn IOHIDSystem::unregisterScreenGated(int index)
+IOReturn IOHIDSystem::unregisterScreenGated(int index, int caller_pid)
 {
     IOReturn result = kIOReturnSuccess;
     log_screen_reg("%s %d %d\n", __func__, index, screens);
@@ -1266,7 +1267,10 @@ IOReturn IOHIDSystem::unregisterScreenGated(int index)
     else {
         EvScreen *screen_ptr = evScreen+index;
 
-        if (screen_ptr->displayBounds) {
+        if (screen_ptr->displayBounds && caller_pid && screen_ptr->creator_pid != caller_pid) {
+            result = kIOReturnNotPermitted;
+        }
+        else if (screen_ptr->displayBounds) {
             hideCursor();
 
             // clear the variables
@@ -1297,7 +1301,7 @@ IOHIDSystem::extSetVirtualDisplayBounds(void* token_ptr,void* minx,void* maxx,vo
     log_screen_reg("%s: set bounds on token %lu\n", __PRETTY_FUNCTION__, token);
     if (index < EV_MAX_SCREENS) {
         IOGBounds tempBounds = { (SInt16)(uintptr_t) minx, (SInt16)(uintptr_t) maxx, (SInt16)(uintptr_t) miny, (SInt16)(uintptr_t) maxy };
-        result = cmdGate->runAction((IOCommandGate::Action)doSetDisplayBounds, (void*) index, (void*) &tempBounds);
+        result = cmdGate->runAction((IOCommandGate::Action)doSetDisplayBounds, (void*) index, (void*) &tempBounds, (void *)(uintptr_t)proc_selfpid());
     }
     else {
         HIDLogError("called with invalid token %d.", (int)token);
@@ -1309,17 +1313,18 @@ IOHIDSystem::extSetVirtualDisplayBounds(void* token_ptr,void* minx,void* maxx,vo
 
 ////////////////////////////////////////////////////////////////////////////
 IOReturn
-IOHIDSystem::doSetDisplayBounds (IOHIDSystem *self, void * arg0, void * arg1)
+IOHIDSystem::doSetDisplayBounds (IOHIDSystem *self, void * arg0, void * arg1, void * arg2)
 {
     uintptr_t index = (uintptr_t) arg0;
     IOGBounds *tempBounds = (IOGBounds*) arg1;
+    int caller_pid = (int)(uintptr_t)arg2;
 
-    return self->setDisplayBoundsGated((UInt32)index, tempBounds);
+    return self->setDisplayBoundsGated((UInt32)index, tempBounds, caller_pid);
 }
 
 ////////////////////////////////////////////////////////////////////////////
 IOReturn
-IOHIDSystem::setDisplayBoundsGated (UInt32 index, IOGBounds *tempBounds)
+IOHIDSystem::setDisplayBoundsGated (UInt32 index, IOGBounds *tempBounds, int caller_pid)
 {
     IOReturn result = kIOReturnSuccess;
     log_screen_reg("%s ((%d,%d),(%d,%d))\n", __func__, tempBounds->minx, tempBounds->miny, tempBounds->maxx, tempBounds->maxy);
@@ -1337,6 +1342,9 @@ IOHIDSystem::setDisplayBoundsGated (UInt32 index, IOGBounds *tempBounds)
         else if (!screen_ptr->displayBounds || !screen_ptr->desktopBounds) {
             HIDLogError("called with invalid index %d", (int)index);
             result = kIOReturnBadArgument;
+        }
+        else if (screen_ptr->creator_pid != caller_pid) {
+            result = kIOReturnNotPermitted;
         }
         else {
             // looks good
