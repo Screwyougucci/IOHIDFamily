@@ -34,11 +34,16 @@ static io_connect_t open_param_connection(void) {
     return connection;
 }
 
-static int child_attempt_unregister(uint64_t token) {
+// SCREENTOKEN is 256 in ev_private.h. The parent only runs this
+// no-handoff variant when its freshly allocated synthetic slot is exactly
+// 256, so the child must infer the token rather than receive it.
+#define FIRST_SCREEN_TOKEN 256u
+
+static int child_attempt_unregister(void) {
     io_connect_t connection = open_param_connection();
     if (connection == MACH_PORT_NULL) return 20;
 
-    uint64_t input[] = { token };
+    uint64_t input[] = { FIRST_SCREEN_TOKEN };
     kern_return_t kr = IOConnectCallScalarMethod(
         connection, SEL_UNREGISTER_VIRTUAL_DISPLAY,
         input, 1, NULL, NULL);
@@ -49,9 +54,8 @@ static int child_attempt_unregister(uint64_t token) {
 }
 
 int main(int argc, char **argv) {
-    if (argc == 3 && strcmp(argv[1], "--child") == 0) {
-        uint64_t token = strtoull(argv[2], NULL, 10);
-        return child_attempt_unregister(token);
+    if (argc == 2 && strcmp(argv[1], "--child") == 0) {
+        return child_attempt_unregister();
     }
 
     io_connect_t owner = open_param_connection();
@@ -74,6 +78,18 @@ int main(int argc, char **argv) {
 
     fprintf(stdout, "Owner (pid %d) registered synthetic token %llu\n",
             getpid(), (unsigned long long)token);
+
+    // Avoid touching any slot other than the synthetic slot we just created.
+    // If the clean runner did not allocate the first slot, this run cannot
+    // safely establish a no-handoff result and is therefore inconclusive.
+    if (token != FIRST_SCREEN_TOKEN) {
+        fprintf(stdout, "RESULT: INCONCLUSIVE_SYNTHETIC_SLOT_NOT_FIRST\n");
+        uint64_t cleanup[] = { token };
+        IOConnectCallScalarMethod(owner, SEL_UNREGISTER_VIRTUAL_DISPLAY,
+                                  cleanup, 1, NULL, NULL);
+        IOServiceClose(owner);
+        return 77;
+    }
 
     // Control: prove the owner can operate on this exact token before the
     // second process is given a chance to unregister it.
@@ -105,9 +121,7 @@ int main(int argc, char **argv) {
         return 2;
     }
     if (child == 0) {
-        char token_text[32];
-        snprintf(token_text, sizeof(token_text), "%llu", (unsigned long long)token);
-        execl(argv[0], argv[0], "--child", token_text, (char *)NULL);
+        execl(argv[0], argv[0], "--child", (char *)NULL);
         perror("exec child probe");
         _exit(127);
     }
