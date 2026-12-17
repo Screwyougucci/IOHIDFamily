@@ -1,0 +1,43 @@
+name: Patched IOHIDSystem build check
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - research/virtual-display-cross-client-regression
+    paths:
+      - "IOHIDSystem/**"
+      - "IOHIDFamily.xcodeproj/**"
+      - ".github/workflows/virtual-display-patched-build.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-patched-iohid:
+    runs-on: macos-26-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Record build environment
+        run: |
+          sw_vers
+          xcodebuild -version
+          uname -a
+      - name: Build patched IOHIDSystem target
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project IOHIDFamily.xcodeproj \
+            -target IOHIDSystem \
+            -configuration Debug \
+            -sdk macosx \
+            CODE_SIGNING_ALLOWED=NO \
+            build | tee /tmp/iohid-build.log
+      - name: Preserve build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: patched-iohidsystem-build-log
+          path: /tmp/iohid-build.log
+          if-no-files-found: ignore
