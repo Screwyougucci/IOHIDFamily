@@ -84,10 +84,10 @@ int main(int argc, char **argv) {
     };
     kr = IOConnectCallScalarMethod(owner, SEL_SET_VIRTUAL_DISPLAY_BOUNDS,
                                    bounds, 5, NULL, NULL);
-    fprintf(stdout, "Owner pre-child bounds control: 0x%x (%s)\\n",
+    fprintf(stdout, "Owner pre-child bounds control: 0x%x (%s)\n",
             kr, mach_error_string(kr));
     if (kr != KERN_SUCCESS) {
-        fprintf(stderr, "RESULT: INCONCLUSIVE_OWNER_BASELINE_FAILED\\n");
+        fprintf(stderr, "RESULT: INCONCLUSIVE_OWNER_BASELINE_FAILED\n");
         uint64_t cleanup[] = { token };
         IOConnectCallScalarMethod(owner, SEL_UNREGISTER_VIRTUAL_DISPLAY,
                                   cleanup, 1, NULL, NULL);
