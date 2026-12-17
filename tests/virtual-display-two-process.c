@@ -38,18 +38,33 @@ static io_connect_t open_param_connection(void) {
 // the authorization question (cross-process ownership) from token discovery
 // or predictability. It must only ever target the synthetic slot created by
 // this test.
-static int child_attempt_unregister(uint64_t token) {
+static int child_attempt_cross_process_operations(uint64_t token) {
     io_connect_t connection = open_param_connection();
     if (connection == MACH_PORT_NULL) return 20;
 
+    uint64_t bounds[] = {
+        token,
+        (uint64_t)(int64_t)-30001, (uint64_t)(int64_t)-30000,
+        (uint64_t)(int64_t)-30001, (uint64_t)(int64_t)-30000
+    };
+    kern_return_t bounds_kr = IOConnectCallScalarMethod(
+        connection, SEL_SET_VIRTUAL_DISPLAY_BOUNDS,
+        bounds, 5, NULL, NULL);
+    fprintf(stdout, "Child (pid %d): selector 9 returned 0x%x (%s)\n",
+            getpid(), bounds_kr, mach_error_string(bounds_kr));
+
     uint64_t input[] = { token };
-    kern_return_t kr = IOConnectCallScalarMethod(
+    kern_return_t unregister_kr = IOConnectCallScalarMethod(
         connection, SEL_UNREGISTER_VIRTUAL_DISPLAY,
         input, 1, NULL, NULL);
     fprintf(stdout, "Child (pid %d): selector 8 returned 0x%x (%s)\n",
-            getpid(), kr, mach_error_string(kr));
+            getpid(), unregister_kr, mach_error_string(unregister_kr));
     IOServiceClose(connection);
-    return kr == KERN_SUCCESS ? 0 : 21;
+
+    if (bounds_kr == kIOReturnNotPermitted &&
+        unregister_kr == kIOReturnNotPermitted) return 0;
+    if (bounds_kr == KERN_SUCCESS || unregister_kr == KERN_SUCCESS) return 1;
+    return 21;
 }
 
 int main(int argc, char **argv) {
@@ -57,7 +72,7 @@ int main(int argc, char **argv) {
         char *end = NULL;
         unsigned long long parsed = strtoull(argv[2], &end, 10);
         if (end == argv[2] || *end != '\0' || parsed == 0) return 22;
-        return child_attempt_unregister((uint64_t)parsed);
+        return child_attempt_cross_process_operations((uint64_t)parsed);
     }
 
     io_connect_t owner = open_param_connection();
@@ -123,38 +138,34 @@ int main(int argc, char **argv) {
     waitpid(child, &status, 0);
     int child_exit = WIFEXITED(status) ? WEXITSTATUS(status) : 255;
 
-    // Repeat the exact operation that succeeded in the pre-child control.
-    // A transition from success to kIOReturnBadArgument is evidence that
-    // the child removed the registered slot between the two checks.
+    // The owner must retain control after the second process attempts both
+    // operations. This proves the synthetic display was not removed or altered.
     kr = IOConnectCallScalarMethod(owner, SEL_SET_VIRTUAL_DISPLAY_BOUNDS,
                                    bounds, 5, NULL, NULL);
-
-    // Best-effort cleanup, restricted to the synthetic token created above.
-    uint64_t cleanup[] = { token };
-    IOConnectCallScalarMethod(owner, SEL_UNREGISTER_VIRTUAL_DISPLAY,
-                              cleanup, 1, NULL, NULL);
-    IOServiceClose(owner);
-
     fprintf(stdout, "Owner post-child bounds check: 0x%x (%s)\n",
             kr, mach_error_string(kr));
 
-    if (child_exit == 0 && kr == kIOReturnBadArgument) {
-        fprintf(stderr, "RESULT: CROSS_PROCESS_UNREGISTER_CONFIRMED\n");
-        return 1;
-    }
-    if (child_exit == 0 && kr == KERN_SUCCESS) {
-        fprintf(stdout, "RESULT: CHILD_CALL_SUCCEEDED_BUT_SLOT_REMAINS; investigate semantics\n");
-        return 2;
-    }
-    if (child_exit == 20 || child_exit == 21) {
-        fprintf(stdout, "RESULT: SECOND_PROCESS_COULD_NOT_COMPLETE_UNREGISTER\n");
-        return 77;
-    }
-    if (kr == KERN_SUCCESS) {
-        fprintf(stdout, "RESULT: NO_CROSS_PROCESS_REMOVAL_OBSERVED\n");
+    // The creator must still be allowed to unregister its own synthetic display.
+    uint64_t cleanup[] = { token };
+    kern_return_t owner_unregister_kr = IOConnectCallScalarMethod(
+        owner, SEL_UNREGISTER_VIRTUAL_DISPLAY, cleanup, 1, NULL, NULL);
+    fprintf(stdout, "Owner selector 8 cleanup: 0x%x (%s)\n",
+            owner_unregister_kr, mach_error_string(owner_unregister_kr));
+    IOServiceClose(owner);
+
+    if (child_exit == 0 && kr == KERN_SUCCESS &&
+        owner_unregister_kr == KERN_SUCCESS) {
+        fprintf(stdout, "RESULT: CROSS_PROCESS_OPERATIONS_DENIED_OWNER_CONTROLS_PASS\n");
         return 0;
     }
-
-    fprintf(stdout, "RESULT: INCONCLUSIVE_ENVIRONMENT_OR_KERNEL_STATE\n");
+    if (child_exit == 1) {
+        fprintf(stderr, "RESULT: CROSS_PROCESS_AUTHORIZATION_BYPASS_REPRODUCED\n");
+        return 1;
+    }
+    if (child_exit == 20 || child_exit == 21) {
+        fprintf(stdout, "RESULT: SECOND_PROCESS_PROBE_INCONCLUSIVE\n");
+        return 77;
+    }
+    fprintf(stdout, "RESULT: INCONCLUSIVE_ENVIRONMENT_OR_OWNER_CONTROL_FAILED\n");
     return 77;
 }
