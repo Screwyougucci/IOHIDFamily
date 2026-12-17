@@ -56,7 +56,7 @@ int main(int argc, char **argv) {
     if (argc == 3 && strcmp(argv[1], "--child") == 0) {
         char *end = NULL;
         unsigned long long parsed = strtoull(argv[2], &end, 10);
-        if (end == argv[2] || *end != '\\0' || parsed == 0) return 22;
+        if (end == argv[2] || *end != '\0' || parsed == 0) return 22;
         return child_attempt_unregister((uint64_t)parsed);
     }
 
