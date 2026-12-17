@@ -14,9 +14,8 @@ permissions:
 
 jobs:
   macos-runtime-probe:
-    # Use the current macOS 26 arm64 hosted runner; macOS 14 was retired,
-    # and the macOS 15 pool experienced a long queue.
-    runs-on: macos-26
+    # Use macOS 26 Intel to distinguish ARM64 runner provisioning issues.
+    runs-on: macos-26-intel
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -24,6 +23,7 @@ jobs:
         run: |
           echo "Runner: $RUNNER_NAME"
           sw_vers
+          uname -a
           clang --version
       - name: Compile unentitled IOKit probe
         run: |
