@@ -75,6 +75,26 @@ int main(int argc, char **argv) {
     fprintf(stdout, "Owner (pid %d) registered synthetic token %llu\n",
             getpid(), (unsigned long long)token);
 
+    // Control: prove the owner can operate on this exact token before the
+    // second process is given a chance to unregister it.
+    uint64_t bounds[] = {
+        token,
+        (uint64_t)(int64_t)-30001, (uint64_t)(int64_t)-30000,
+        (uint64_t)(int64_t)-30001, (uint64_t)(int64_t)-30000
+    };
+    kr = IOConnectCallScalarMethod(owner, SEL_SET_VIRTUAL_DISPLAY_BOUNDS,
+                                   bounds, 5, NULL, NULL);
+    fprintf(stdout, "Owner pre-child bounds control: 0x%x (%s)\\n",
+            kr, mach_error_string(kr));
+    if (kr != KERN_SUCCESS) {
+        fprintf(stderr, "RESULT: INCONCLUSIVE_OWNER_BASELINE_FAILED\\n");
+        uint64_t cleanup[] = { token };
+        IOConnectCallScalarMethod(owner, SEL_UNREGISTER_VIRTUAL_DISPLAY,
+                                  cleanup, 1, NULL, NULL);
+        IOServiceClose(owner);
+        return 77;
+    }
+
     pid_t child = fork();
     if (child < 0) {
         perror("fork");
@@ -96,14 +116,9 @@ int main(int argc, char **argv) {
     waitpid(child, &status, 0);
     int child_exit = WIFEXITED(status) ? WEXITSTATUS(status) : 255;
 
-    // Reapply the same off-screen bounds. If the child removed the owner's
-    // synthetic slot, the kernel path returns kIOReturnBadArgument.
-    // These coordinates remain far outside the visible desktop.
-    uint64_t bounds[] = {
-        token,
-        (uint64_t)(int64_t)-30001, (uint64_t)(int64_t)-30000,
-        (uint64_t)(int64_t)-30001, (uint64_t)(int64_t)-30000
-    };
+    // Repeat the exact operation that succeeded in the pre-child control.
+    // A transition from success to kIOReturnBadArgument is evidence that
+    // the child removed the registered slot between the two checks.
     kr = IOConnectCallScalarMethod(owner, SEL_SET_VIRTUAL_DISPLAY_BOUNDS,
                                    bounds, 5, NULL, NULL);
 
