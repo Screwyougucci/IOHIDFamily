@@ -34,16 +34,15 @@ static io_connect_t open_param_connection(void) {
     return connection;
 }
 
-// SCREENTOKEN is 256 in ev_private.h. The parent only runs this
-// no-handoff variant when its freshly allocated synthetic slot is exactly
-// 256, so the child must infer the token rather than receive it.
-#define FIRST_SCREEN_TOKEN 256u
-
-static int child_attempt_unregister(void) {
+// The child receives the parent's synthetic token explicitly. This isolates
+// the authorization question (cross-process ownership) from token discovery
+// or predictability. It must only ever target the synthetic slot created by
+// this test.
+static int child_attempt_unregister(uint64_t token) {
     io_connect_t connection = open_param_connection();
     if (connection == MACH_PORT_NULL) return 20;
 
-    uint64_t input[] = { FIRST_SCREEN_TOKEN };
+    uint64_t input[] = { token };
     kern_return_t kr = IOConnectCallScalarMethod(
         connection, SEL_UNREGISTER_VIRTUAL_DISPLAY,
         input, 1, NULL, NULL);
@@ -54,8 +53,11 @@ static int child_attempt_unregister(void) {
 }
 
 int main(int argc, char **argv) {
-    if (argc == 2 && strcmp(argv[1], "--child") == 0) {
-        return child_attempt_unregister();
+    if (argc == 3 && strcmp(argv[1], "--child") == 0) {
+        char *end = NULL;
+        unsigned long long parsed = strtoull(argv[2], &end, 10);
+        if (end == argv[2] || *end != '\\0' || parsed == 0) return 22;
+        return child_attempt_unregister((uint64_t)parsed);
     }
 
     io_connect_t owner = open_param_connection();
@@ -121,7 +123,10 @@ int main(int argc, char **argv) {
         return 2;
     }
     if (child == 0) {
-        execl(argv[0], argv[0], "--child", (char *)NULL);
+        char token_text[32];
+        snprintf(token_text, sizeof(token_text), "%llu",
+                 (unsigned long long)token);
+        execl(argv[0], argv[0], "--child", token_text, (char *)NULL);
         perror("exec child probe");
         _exit(127);
     }
