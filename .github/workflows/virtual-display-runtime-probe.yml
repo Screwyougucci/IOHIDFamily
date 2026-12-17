@@ -14,10 +14,17 @@ permissions:
 
 jobs:
   macos-runtime-probe:
-    runs-on: macos-15
-    timeout-minutes: 3
+    # Use the macOS 14 pool as a fallback from the macos-15 queue that
+    # was cancelled without ever receiving a hosted runner.
+    runs-on: macos-14
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - name: Record runner environment
+        run: |
+          echo "Runner: $RUNNER_NAME"
+          sw_vers
+          clang --version
       - name: Compile unentitled IOKit probe
         run: |
           clang -Wall -Wextra -Werror tests/virtual-display-two-process.c \
