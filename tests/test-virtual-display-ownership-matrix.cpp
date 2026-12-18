@@ -52,6 +52,17 @@ int main(void) {
                                            0x100000001ULL, 0x200000001ULL),
           "distinct 64-bit process identities remain distinct");
 
+    // Stale creator-slot reclamation must distinguish PID reuse from
+    // the original process and must not treat a missing process as alive.
+    check(IOHIDVirtualDisplayCreatorStillAlive(true, owner, owner),
+          "matching live process unique ID keeps creator slot occupied");
+    check(!IOHIDVirtualDisplayCreatorStillAlive(false, 0, owner),
+          "exited creator process makes slot eligible for reclamation");
+    check(!IOHIDVirtualDisplayCreatorStillAlive(true, other, owner),
+          "reused PID with a different unique ID does not retain old ownership");
+    check(!IOHIDVirtualDisplayCreatorStillAlive(true, owner, 0),
+          "zero creator identity is never considered a live owner");
+
     puts("VIRTUAL_DISPLAY_AUTHORIZATION_MATRIX_PASS");
     return 0;
 }
