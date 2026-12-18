@@ -1,0 +1,44 @@
+name: Synthetic display capacity impact probe
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - research/virtual-display-cross-client-regression
+    paths:
+      - 'tests/virtual-display-capacity.c'
+      - '.github/workflows/virtual-display-capacity-probe.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic-capacity:
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Record host
+        run: |
+          sw_vers
+          uname -a
+
+      - name: Compile bounded synthetic-only probe
+        run: |
+          clang -Wall -Wextra -Werror tests/virtual-display-capacity.c \
+            -framework IOKit -framework CoreFoundation \
+            -o /tmp/virtual-display-capacity
+
+      - name: Test synthetic slot exhaustion and cleanup
+        shell: bash
+        run: |
+          set +e
+          timeout 60 /tmp/virtual-display-capacity | tee /tmp/capacity-probe.log
+          result=${PIPESTATUS[0]}
+          set -e
+          if [ "$result" -ne 0 ]; then
+            echo "::error::Capacity probe did not confirm exhaustion and successful cleanup (exit $result)."
+            exit "$result"
+          fi
+          grep -q 'RESULT: SYNTHETIC_SCREEN_SLOT_EXHAUSTION_AND_RECOVERY_CONFIRMED' /tmp/capacity-probe.log
