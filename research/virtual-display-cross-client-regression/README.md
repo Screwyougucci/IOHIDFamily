@@ -35,6 +35,18 @@ RESULT: CROSS_PROCESS_AUTHORIZATION_BYPASS_REPRODUCED
 
 This demonstrates that the second process's bounds and unregister requests were accepted and that the owner could no longer use the display afterward. The final owner check is consistent with the child having removed the synthetic display. The improved probe now uses two separate synthetic tokens: selector 9 attempts a bounds change to coordinates different from the owner's baseline on the first token, while selector 8 attempts to unregister the second token. The owner then independently checks that both tokens remain usable. This isolates the two authorization paths; the test still does not expose a direct read-back API for the synthetic bounds values.
 
+The improved two-token probe was run on the same stock macOS host kernel in [run 50192549472](https://github.com/Screwyougucci/IOHIDFamily/actions/runs/50192549472), source revision `920460c52c9edaa0b624414e4f1a437b4677f5ce`. It produced:
+
+```text
+Child selector 9 bounds-token 262 returned 0x0
+Child selector 8 unregister-token 263 returned 0x0
+Owner bounds-token post-child check: 0x0
+Owner unregister-token post-child check: 0xe00002c2
+RESULT: CROSS_PROCESS_AUTHORIZATION_BYPASS_REPRODUCED
+```
+
+The child used bounds different from the owner's baseline on token 262; the owner could still use token 262 afterward. On the separate token 263, the child's unregister was accepted and the owner's subsequent bounds operation failed. This separates the accepted bounds mutation request from the successful unregister effect. The run is still a **stock-host baseline**, not a patched-kernel test.
+
 ## Patch implemented
 
 The current branch records both the creator PID (for diagnostics/stale-slot handling) and a stable process unique ID. The public selector 8 and 9 entry points obtain the caller's unique ID and fail closed if it is unavailable. The command-gated mutation functions compare that ID with the recorded creator ID. Registration also fails closed if it cannot obtain a creator identity. Stale-slot detection compares the process unique ID as well as the PID to avoid treating a reused PID as the original creator.
