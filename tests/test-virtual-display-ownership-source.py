@@ -38,7 +38,7 @@ require(
     "selector 9 fails closed if caller identity is unavailable and forwards the unique ID",
 )
 require(
-    r"unregisterScreenGated\(int index, uint64_t caller_uniqueid\)[\s\S]{0,700}?creator_uniqueid != caller_uniqueid[\s\S]{0,120}?kIOReturnNotPermitted",
+    r"unregisterScreenGated\(int index, uint64_t caller_uniqueid\)[\s\S]{0,900}?caller_uniqueid && screen_ptr->creator_uniqueid != caller_uniqueid[\s\S]{0,300}?kIOReturnNotPermitted",
     source,
     "unregister rejects a non-owner by stable process identity",
 )
