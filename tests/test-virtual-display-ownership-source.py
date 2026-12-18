@@ -10,6 +10,7 @@ import sys
 source = Path("IOHIDSystem/IOHIDSystem.cpp").read_text()
 header = Path("IOHIDSystem/IOKit/hidsystem/IOHIDSystem.h").read_text()
 ev_header = Path("IOHIDSystem/IOKit/hidsystem/ev_private.h").read_text()
+ownership_header = Path("IOHIDSystem/IOHIDVirtualDisplayOwnership.h").read_text()
 
 def require(pattern: str, text: str, message: str) -> None:
     if not re.search(pattern, text, re.S):
@@ -38,14 +39,14 @@ require(
     "selector 9 fails closed if caller identity is unavailable and forwards the unique ID",
 )
 require(
-    r"unregisterScreenGated\(int index, uint64_t caller_uniqueid\)[\s\S]{0,900}?caller_uniqueid && screen_ptr->creator_uniqueid != caller_uniqueid[\s\S]{0,300}?kIOReturnNotPermitted",
+    r"unregisterScreenGated\(int index, uint64_t caller_uniqueid\)[\s\S]{0,900}?IOHIDVirtualDisplayCanUnregister\([\s\S]{0,250}?caller_uniqueid",
     source,
-    "unregister rejects a non-owner by stable process identity",
+    "unregister gate calls the shared tested authorization predicate",
 )
 require(
-    r"setDisplayBoundsGated \(UInt32 index, IOGBounds \*tempBounds, uint64_t caller_uniqueid\)[\s\S]{0,1000}?creator_uniqueid != caller_uniqueid[\s\S]{0,120}?kIOReturnNotPermitted",
+    r"setDisplayBoundsGated \(UInt32 index, IOGBounds \*tempBounds, uint64_t caller_uniqueid\)[\s\S]{0,1000}?IOHIDVirtualDisplayCanSetBounds\([\s\S]{0,250}?caller_uniqueid",
     source,
-    "bounds updates reject a non-owner by stable process identity",
+    "bounds gate calls the shared tested authorization predicate",
 )
 require(
     r"proc_find\(screen_ptr->creator_pid\)[\s\S]{0,220}?proc_uniqueid\(isStillAlive\) == screen_ptr->creator_uniqueid",
@@ -78,8 +79,13 @@ require(
     "registration returns no token when registration itself fails",
 )
 require(
-    r"if \(screen_ptr->displayBounds &&\s*\(\(!caller_uniqueid && !screen_ptr->instance\)\s*\|\|\s*\(caller_uniqueid && screen_ptr->creator_uniqueid != caller_uniqueid\)\)\)",
-    source,
-    "zero-identity internal cleanup cannot unregister a user-created synthetic display",
+    r"IOHIDVirtualDisplayCanUnregister\(bool hasDisplayBounds,[\s\S]{0,650}?callerUniqueID == 0[\s\S]{0,180}?return hasGraphicsInstance[\s\S]{0,220}?creatorUniqueID != 0 && creatorUniqueID == callerUniqueID",
+    ownership_header,
+    "shared unregister predicate reserves zero identity for graphics-device cleanup",
+)
+require(
+    r"IOHIDVirtualDisplayCanSetBounds\(bool hasDisplayBounds,[\s\S]{0,500}?callerUniqueID != 0[\s\S]{0,180}?creatorUniqueID == callerUniqueID",
+    ownership_header,
+    "shared bounds predicate requires a nonzero matching creator identity",
 )
 print("SOURCE_OWNERSHIP_REGRESSION_PASS")
