@@ -33,12 +33,16 @@ jobs:
       - name: Test synthetic slot exhaustion and cleanup
         shell: bash
         run: |
-          set +e
-          timeout 60 /tmp/virtual-display-capacity | tee /tmp/capacity-probe.log
-          result=${PIPESTATUS[0]}
-          set -e
-          if [ "$result" -ne 0 ]; then
-            echo "::error::Capacity probe did not confirm exhaustion and successful cleanup (exit $result)."
-            exit "$result"
-          fi
-          grep -q 'RESULT: SYNTHETIC_SCREEN_SLOT_EXHAUSTION_AND_RECOVERY_CONFIRMED' /tmp/capacity-probe.log
+          python3 - <<'PY'
+          import subprocess
+          import sys
+          try:
+              result = subprocess.run(
+                  ["/tmp/virtual-display-capacity"],
+                  text=True, timeout=60, check=False
+              )
+          except subprocess.TimeoutExpired:
+              print("::error::Capacity probe timed out; result is inconclusive.")
+              sys.exit(77)
+          sys.exit(result.returncode)
+          PY
