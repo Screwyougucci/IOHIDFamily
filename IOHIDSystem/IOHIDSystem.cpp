@@ -49,6 +49,7 @@
 #include <kern/clock.h>
 #include "IOHIDShared.h"
 #include "IOHIDSystem.h"
+#include "IOHIDVirtualDisplayOwnership.h"
 #include "IOHIDEventService.h"
 #include "IOHIDPointing.h"
 #include "IOHIDKeyboard.h"
@@ -1300,12 +1301,11 @@ IOReturn IOHIDSystem::unregisterScreenGated(int index, uint64_t caller_uniqueid)
     else {
         EvScreen *screen_ptr = evScreen+index;
 
-        if (screen_ptr->displayBounds &&
-            ((!caller_uniqueid && !screen_ptr->instance) ||
-             (caller_uniqueid && screen_ptr->creator_uniqueid != caller_uniqueid))) {
-            // A zero identity is reserved for kernel-internal cleanup of
-            // graphics-device screens. It must never authorize removal of a
-            // user-created synthetic display.
+        if (!IOHIDVirtualDisplayCanUnregister(
+                screen_ptr->displayBounds != NULL,
+                screen_ptr->instance != NULL,
+                screen_ptr->creator_uniqueid,
+                caller_uniqueid)) {
             result = kIOReturnNotPermitted;
         }
         else if (screen_ptr->displayBounds) {
@@ -1386,7 +1386,12 @@ IOHIDSystem::setDisplayBoundsGated (UInt32 index, IOGBounds *tempBounds, uint64_
             HIDLogError("called with invalid index %d", (int)index);
             result = kIOReturnBadArgument;
         }
-        else if (screen_ptr->creator_uniqueid != caller_uniqueid) {
+        else if (!IOHIDVirtualDisplayCanSetBounds(
+                     screen_ptr->displayBounds != NULL,
+                     screen_ptr->desktopBounds != NULL,
+                     screen_ptr->instance != NULL,
+                     screen_ptr->creator_uniqueid,
+                     caller_uniqueid)) {
             result = kIOReturnNotPermitted;
         }
         else {
