@@ -86,11 +86,11 @@ The patch's shared unregister predicate explicitly denies a user caller from rem
 
 ## Additional regression tests
 
-The production authorization predicates now live in `IOHIDSystem/IOHIDVirtualDisplayOwnership.h`, which is included by the kernel source and compiled directly by a host-side test. GitHub Actions run [50193743095](https://github.com/Screwyougucci/IOHIDFamily/actions/runs/50193743095) passed the source integration checks and all 19 authorization-matrix cases, including owner vs. foreign process, zero identity, ownerless synthetic slots, graphics-backed screens, empty slots, distinct 64-bit identities, creator exit, and PID reuse.
+The production authorization predicates now live in `IOHIDSystem/IOHIDVirtualDisplayOwnership.h`, which is included by the kernel source and compiled directly by a host-side test. GitHub Actions run [50193925467](https://github.com/Screwyougucci/IOHIDFamily/actions/runs/50193925467) passed the source integration checks and all 19 authorization-matrix cases, including owner vs. foreign process, zero identity, ownerless synthetic slots, graphics-backed screens, empty slots, distinct 64-bit identities, creator exit, and PID reuse.
 
 The expanded stock-host probe [50193742965](https://github.com/Screwyougucci/IOHIDFamily/actions/runs/50193742965) compiled and ran. It confirmed that malformed tokens (0, 255, 4352, and UINT64_MAX) return `kIOReturnBadArgument` for both selectors 8 and 9, while the cross-process synthetic-display bypass remains reproducible on the unpatched host kernel. This is a baseline reproduction, not a patched-kernel runtime result.
 
-The patched source, including the shared predicate header, built successfully in [run 50193639569](https://github.com/Screwyougucci/IOHIDFamily/actions/runs/50193639569). The build compiles the KEXT artifact but does not load or boot it.
+The patched source, including the shared authorization and stale-creator predicates, built successfully in [run 50193901689](https://github.com/Screwyougucci/IOHIDFamily/actions/runs/50193901689). The build compiles the KEXT artifact but does not load or boot it.
 
 ## Classification and impact boundary
 
