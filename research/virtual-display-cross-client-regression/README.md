@@ -100,3 +100,17 @@ The demonstrated issue is a **local cross-process authorization failure** affect
 ## Repository state at review
 
 The work is on `research/virtual-display-cross-client-regression`, ahead of this fork's `main`. No pull request is open and branch protection is disabled. Do not merge or describe the issue as fixed until the patched-runtime matrix has passed in an environment that actually runs the patched code.
+
+## Runtime availability-impact result (macOS 26.7.3)
+
+The bounded synthetic-only capacity probe completed successfully in [GitHub Actions run 50195935815](https://github.com/Screwyougucci/IOHIDFamily/actions/runs/50195935815) on an ARM64 macOS 26.7.3 hosted runner. One process registered all 64 synthetic screen slots (tokens 256 through 319). The next registration returned `kIOReturnNoResources` (`0xe00002be`). The probe then successfully unregistered every token it had created, and a fresh register/unregister succeeded. This confirms exhaustion of the 64-slot screen table and recovery after cleanup on that host. It does not by itself prove the same count is available on machines where graphics-backed screens already occupy slots.
+
+An expanded follow-up test now forks a second process while the first holds the slots, to verify that another client is denied registration. That run is pending. The test source is `tests/virtual-display-capacity.c`.
+
+## High-index cursor-mask follow-up
+
+The source loops over 64 screens but uses 32-bit `UInt32` masks and expressions such as `1 << i` in cursor tracking and event dispatch. A host UBSan micro-test confirmed the C undefined shift for index 32; it did not execute the kernel code. A bounded macOS follow-up now creates synthetic displays only and applies broad bounds only to its own high-index tokens (slots 32 and 63), then cleans up its tokens. This checks whether the host kernel remains stable and whether the requests complete; it is not a proof of memory corruption or privilege escalation. Workflow run [50199866427](https://github.com/Screwyougucci/IOHIDFamily/actions/runs/50199866427) is pending.
+
+## Correct-target build blocker
+
+The corrected `IOHIDFamily` target build in [run 50194356937](https://github.com/Screwyougucci/IOHIDFamily/actions/runs/50194356937) reached compilation but failed on public-runner toolchain/project incompatibilities before producing a KEXT executable. Logged blockers include the unknown warning option `-Werror=xnu-typed-allocators` and a deprecated `IOHIDWorkLoop` declaration treated as an error. This is not evidence that the ownership patch itself compiled successfully or failed to compile; the log shows unrelated translation units failing first. No patched KEXT has been loaded.
