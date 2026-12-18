@@ -1063,10 +1063,11 @@ IOHIDSystem::extRegisterVirtualDisplay(void* token_ptr,void*,void*,void*,void*,v
         UInt64 *token = (UInt64 *)token_ptr;
         result = workLoop->runAction((IOWorkLoop::Action)&IOHIDSystem::doRegisterScreen,
                                      this, NULL, NULL, NULL, &index);
-        if ((index >= 0) && (index < EV_MAX_SCREENS)) {
+        if (result == kIOReturnSuccess && (index >= 0) && (index < EV_MAX_SCREENS)) {
             *token = SCREENTOKEN + index;
         }
         else {
+            // Never return a usable-looking token when registration failed.
             *token = 0;
             if (result == kIOReturnSuccess) {
                 result = kIOReturnInternalError;
@@ -1299,7 +1300,12 @@ IOReturn IOHIDSystem::unregisterScreenGated(int index, uint64_t caller_uniqueid)
     else {
         EvScreen *screen_ptr = evScreen+index;
 
-        if (screen_ptr->displayBounds && caller_uniqueid && screen_ptr->creator_uniqueid != caller_uniqueid) {
+        if (screen_ptr->displayBounds &&
+            ((!caller_uniqueid && !screen_ptr->instance) ||
+             (caller_uniqueid && screen_ptr->creator_uniqueid != caller_uniqueid))) {
+            // A zero identity is reserved for kernel-internal cleanup of
+            // graphics-device screens. It must never authorize removal of a
+            // user-created synthetic display.
             result = kIOReturnNotPermitted;
         }
         else if (screen_ptr->displayBounds) {
