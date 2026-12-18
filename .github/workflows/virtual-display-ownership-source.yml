@@ -16,3 +16,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Verify gated ownership checks
         run: python3 tests/test-virtual-display-ownership-source.py
+      - name: Compile and execute production authorization matrix
+        run: |
+          clang++ -std=c++11 -Wall -Wextra -Werror \
+            tests/test-virtual-display-ownership-matrix.cpp \
+            -o /tmp/virtual-display-ownership-matrix
+          /tmp/virtual-display-ownership-matrix
