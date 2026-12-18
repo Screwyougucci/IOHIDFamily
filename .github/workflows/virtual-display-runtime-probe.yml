@@ -14,7 +14,8 @@ permissions:
 
 jobs:
   macos-runtime-probe:
-    # Use macOS 26 Intel to distinguish ARM64 runner provisioning issues.
+    # This executes against the runner's existing kernel. It is a baseline
+    # probe, NOT a test of the separately compiled patched IOHIDSystem artifact.
     runs-on: macos-26-intel
     timeout-minutes: 10
     steps:
@@ -25,10 +26,10 @@ jobs:
           sw_vers
           uname -a
           clang --version
-      - name: Compile unentitled IOKit probe
+      - name: Explain runtime target
         run: |
-          echo "Testing cross-process unregister using the dynamically allocated synthetic token."
-        shell: bash
+          echo "This probe exercises the host's loaded IOHIDSystem, not the patched build artifact."
+          echo "Use a dedicated environment that boots the patched implementation for fix verification."
       - name: Build probe binary
         run: |
           clang -Wall -Wextra -Werror tests/virtual-display-two-process.c \
@@ -47,12 +48,12 @@ jobs:
                   timeout=60,
               )
           except subprocess.TimeoutExpired:
-              print("::warning::Probe exceeded 60 seconds; runtime result is inconclusive.")
-              sys.exit(0)
+              print("::error::Probe exceeded 60 seconds; runtime result is inconclusive.")
+              sys.exit(77)
 
           if result.returncode == 77:
-              print("::warning::Runtime environment could not exercise IOHIDSystem; result is inconclusive.")
-              sys.exit(0)
+              print("::error::Runtime environment could not exercise IOHIDSystem; result is inconclusive.")
+              sys.exit(77)
 
           sys.exit(result.returncode)
           PY
