@@ -33,7 +33,7 @@ Owner post-child bounds check: 0xe00002c2
 RESULT: CROSS_PROCESS_AUTHORIZATION_BYPASS_REPRODUCED
 ```
 
-This demonstrates that the second process's bounds and unregister requests were accepted and that the owner could no longer use the display afterward. The final owner check is consistent with the child having removed the synthetic display. The test does not independently read back the changed bounds before the child unregisters it.
+This demonstrates that the second process's bounds and unregister requests were accepted and that the owner could no longer use the display afterward. The final owner check is consistent with the child having removed the synthetic display. The improved probe now uses two separate synthetic tokens: selector 9 attempts a bounds change to coordinates different from the owner's baseline on the first token, while selector 8 attempts to unregister the second token. The owner then independently checks that both tokens remain usable. This isolates the two authorization paths; the test still does not expose a direct read-back API for the synthetic bounds values.
 
 ## Patch implemented
 
