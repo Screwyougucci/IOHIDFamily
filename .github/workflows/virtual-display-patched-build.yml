@@ -29,7 +29,8 @@ jobs:
           # The public GitHub runner does not ship Apple's internal feature
           # config. An empty shim lets us discover subsequent public-build
           # blockers; it is not equivalent to Apple's internal build setup.
-          config="$DEVELOPER_DIR/AppleInternal/XcodeConfig/AppleFeatures.xcconfig"
+          developer_dir="$(xcode-select -p)"
+          config="$developer_dir/AppleInternal/XcodeConfig/AppleFeatures.xcconfig"
           if [ ! -e "$config" ]; then
             sudo mkdir -p "$(dirname "$config")"
             printf '// Diagnostic public-runner shim; no Apple internal flags.\n' | sudo tee "$config" >/dev/null
