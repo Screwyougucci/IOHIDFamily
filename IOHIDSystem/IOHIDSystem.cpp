@@ -1209,14 +1209,21 @@ IOHIDSystem::registerScreenGated(IOGraphicsDevice *io_gd,
     }
     else if (!io_gd && !boundsPtr && !virtualBoundsPtr) {
         // called by window server. we maintain the bounds.
-        screen_ptr->displayBounds = (IOGBounds*)screen_ptr->scratch;
-        screen_ptr->desktopBounds = screen_ptr->displayBounds + 1;
-        screen_ptr->creator_pid = proc_selfpid();
-        screen_ptr->creator_uniqueid = currentProcessUniqueID();
+        // Do not create an ownerless synthetic display: all later mutations
+        // are authorized against this stable process identity.
+        uint64_t creator_uniqueid = currentProcessUniqueID();
+        if (!creator_uniqueid) {
+            result = kIOReturnNotPermitted;
+        } else {
+            screen_ptr->displayBounds = (IOGBounds*)screen_ptr->scratch;
+            screen_ptr->desktopBounds = screen_ptr->displayBounds + 1;
+            screen_ptr->creator_pid = proc_selfpid();
+            screen_ptr->creator_uniqueid = creator_uniqueid;
 
-        // default the bounds to lala land
-        screen_ptr->displayBounds->minx = screen_ptr->desktopBounds->minx = screen_ptr->displayBounds->miny = screen_ptr->desktopBounds->miny = -30001;
-        screen_ptr->displayBounds->maxx = screen_ptr->desktopBounds->maxx = screen_ptr->displayBounds->maxy = screen_ptr->desktopBounds->maxy = -30000;
+            // default the bounds to lala land
+            screen_ptr->displayBounds->minx = screen_ptr->desktopBounds->minx = screen_ptr->displayBounds->miny = screen_ptr->desktopBounds->miny = -30001;
+            screen_ptr->displayBounds->maxx = screen_ptr->desktopBounds->maxx = screen_ptr->displayBounds->maxy = screen_ptr->desktopBounds->maxy = -30000;
+        }
     }
     else {
         result = kIOReturnBadArgument;
