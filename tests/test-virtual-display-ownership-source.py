@@ -49,9 +49,9 @@ require(
     "bounds gate calls the shared tested authorization predicate",
 )
 require(
-    r"proc_find\(screen_ptr->creator_pid\)[\s\S]{0,220}?proc_uniqueid\(isStillAlive\) == screen_ptr->creator_uniqueid",
+    r"proc_find\(screen_ptr->creator_pid\)[\s\S]{0,350}?IOHIDVirtualDisplayCreatorStillAlive\([\s\S]{0,180}?screen_ptr->creator_uniqueid",
     source,
-    "stale-slot detection distinguishes a reused PID from the original creator",
+    "stale-slot detection uses the shared stable process identity predicate",
 )
 require(
     r"creator_pid;[\s\S]{0,180}?creator_uniqueid;",
@@ -87,5 +87,10 @@ require(
     r"IOHIDVirtualDisplayCanSetBounds\(bool hasDisplayBounds,[\s\S]{0,500}?callerUniqueID != 0[\s\S]{0,180}?creatorUniqueID == callerUniqueID",
     ownership_header,
     "shared bounds predicate requires a nonzero matching creator identity",
+)
+require(
+    r"IOHIDVirtualDisplayCreatorStillAlive\(bool creatorProcessFound,[\s\S]{0,260}?creatorProcessFound[\s\S]{0,150}?liveProcessUniqueID == creatorUniqueID",
+    ownership_header,
+    "shared stale-process predicate requires a live matching unique ID",
 )
 print("SOURCE_OWNERSHIP_REGRESSION_PASS")
