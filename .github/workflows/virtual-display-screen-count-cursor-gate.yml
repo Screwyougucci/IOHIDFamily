@@ -1,0 +1,23 @@
+name: Screen-count cursor-gate regression model
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - research/virtual-display-cross-client-regression
+    paths:
+      - 'IOHIDSystem/IOHIDSystem.cpp'
+      - 'tests/virtual-display-screen-count-cursor-gate.py'
+      - '.github/workflows/virtual-display-screen-count-cursor-gate.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  source-backed-model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run source-backed screen-count and cursor-gate model
+        run: python3 tests/virtual-display-screen-count-cursor-gate.py
