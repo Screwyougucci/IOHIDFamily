@@ -51,7 +51,7 @@ The child used bounds different from the owner's baseline on token 262; the owne
 
 The current branch records both the creator PID (for diagnostics/stale-slot handling) and a stable process unique ID. The public selector 8 and 9 entry points obtain the caller's unique ID and fail closed if it is unavailable. The command-gated mutation functions compare that ID with the recorded creator ID. Registration also fails closed if it cannot obtain a creator identity. Stale-slot detection compares the process unique ID as well as the PID to avoid treating a reused PID as the original creator.
 
-The legacy kernel-internal `unregisterScreen(int token)` path still invokes the gated helper without a user caller ID. This is a separate internal path; the user-client selector must continue to require a nonzero caller identity. Any future changes to this path must preserve that distinction and confirm it cannot be invoked by an untrusted user client.
+The legacy kernel-internal `unregisterScreen(int token)` path still invokes the gated helper without a user caller ID for graphics-device cleanup. The gate now explicitly rejects zero-identity attempts against synthetic displays (`instance == NULL`) while retaining the kernel-internal path for graphics-device screens. The registration selector also returns token 0 whenever registration fails, even if the slot scan found an index. The user-client selectors continue to require a nonzero caller identity.
 
 ## Verification status
 
