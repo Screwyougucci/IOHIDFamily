@@ -23,6 +23,11 @@ require(
     "caller identity uses a referenced process unique ID and releases its process reference",
 )
 require(
+    r"else if \(!io_gd && !boundsPtr && !virtualBoundsPtr\)[\s\S]{0,350}?uint64_t creator_uniqueid = currentProcessUniqueID\(\);[\s\S]{0,120}?if \(!creator_uniqueid\)[\s\S]{0,100}?kIOReturnNotPermitted[\s\S]{0,250}?screen_ptr->creator_uniqueid = creator_uniqueid",
+    source,
+    "synthetic registration fails closed when stable creator identity is unavailable",
+)
+require(
     r"extUnregisterVirtualDisplay[\s\S]{0,900}?uint64_t caller_uniqueid = currentProcessUniqueID\(\);[\s\S]{0,120}?if \(!caller_uniqueid\)[\s\S]{0,100}?kIOReturnNotPermitted[\s\S]{0,180}?runAction\(\(IOCommandGate::Action\)doUnregisterScreen,\s*\(void \*\)index,\s*\(void \*\)\(uintptr_t\)caller_uniqueid\)",
     source,
     "selector 8 fails closed if caller identity is unavailable and forwards the unique ID",
