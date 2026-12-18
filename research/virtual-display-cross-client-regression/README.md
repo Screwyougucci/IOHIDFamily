@@ -82,4 +82,4 @@ The demonstrated issue is a **local cross-process authorization failure** affect
 
 ## Repository state at review
 
-The work is on `research/virtual-display-cross-client-regression`, 45 commits ahead of this fork's `main`. No pull request is open and branch protection is disabled. Do not merge or describe the issue as fixed until the patched-runtime matrix has passed in an environment that actually runs the patched code.
+The work is on `research/virtual-display-cross-client-regression`, ahead of this fork's `main`. No pull request is open and branch protection is disabled. Do not merge or describe the issue as fixed until the patched-runtime matrix has passed in an environment that actually runs the patched code.
