@@ -1,3 +1,4 @@
+/* Shared bounded cross-process IOHID virtual-display probe; exercised on macOS 26 and 27 runners. */
 #include <IOKit/IOKitLib.h>
 #include <CoreFoundation/CoreFoundation.h>
 #include <mach/mach.h>
