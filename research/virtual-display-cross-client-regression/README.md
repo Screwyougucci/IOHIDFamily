@@ -1,6 +1,6 @@
 # Virtual-display cross-client ownership investigation
 
-Status: **the cross-process authorization bypass was reproduced on the hosted macOS runner; a source patch is implemented and compiles, but the patched kernel has not yet been runtime-tested.**
+Status: **the cross-process authorization bypass was reproduced on the hosted macOS runner and the ownership patch is implemented. The actual patched IOHIDFamily executable has not yet been built or run in a patched macOS environment.**
 
 ## Scope and safety
 
@@ -57,8 +57,9 @@ The legacy kernel-internal `unregisterScreen(int token)` path still invokes the 
 
 - **Reproduction on the stock runner kernel:** confirmed by run 50178521650.
 - **Static ownership regression checks:** passed on current source commit `5eb55ccaf16529505580d4f2cc9f3bc202419fc5` in run [50190262751](https://github.com/Screwyougucci/IOHIDFamily/actions/runs/50190262751).
-- **Patched IOHIDSystem build:** passed in run [50190242872](https://github.com/Screwyougucci/IOHIDFamily/actions/runs/50190242872), building the source at `3e18e673ab3fd15330329698c6083563cf70ad26`. The later commit `5eb55cc` changed the regression test, not `IOHIDSystem.cpp`.
-- **Patched-kernel runtime regression:** **not yet run**. The build workflow compiles a KEXT artifact but does not install or boot it. The runtime-probe workflow executes against the runner's existing kernel, not the newly compiled artifact. Therefore a green build or source check is not proof that the patch works at runtime.
+- **Earlier build check [50193901689](https://github.com/Screwyougucci/IOHIDFamily/actions/runs/50193901689):** this result must **not** be counted as a patched executable build. Inspection of its job log shows it built the `IOHIDSystem` Xcode target, whose project entry has only a Resources phase; the log creates an empty `IOHIDSystem.kext` bundle and contains no `CompileC` or link step. The C++ implementation is part of the `IOHIDFamily` target instead.
+- **Correct-target build workflow:** added at `.github/workflows/patched-iohidfamily-executable.yml` in commit `511fec78873360d2e66ff92da274bcfcafb75226`. It builds the `IOHIDFamily` target, asserts a non-empty executable exists, and uploads the `.kext` bundle plus build log. Its run result is pending at the time of this update.
+- **Patched-kernel runtime regression:** **not yet run**. Even a successful correct-target build would only produce an artifact; a controlled macOS test environment must actually boot/load that patched implementation. The hosted runner's normal kernel is not patched.
 - **Runtime workflow behavior:** an unavailable/timeout result must be reported as inconclusive and must not be converted into a successful CI result.
 
 ## Required patched-runtime test matrix
@@ -90,7 +91,7 @@ The production authorization predicates now live in `IOHIDSystem/IOHIDVirtualDis
 
 The expanded stock-host probe [50193742965](https://github.com/Screwyougucci/IOHIDFamily/actions/runs/50193742965) compiled and ran. It confirmed that malformed tokens (0, 255, 4352, and UINT64_MAX) return `kIOReturnBadArgument` for both selectors 8 and 9, while the cross-process synthetic-display bypass remains reproducible on the unpatched host kernel. This is a baseline reproduction, not a patched-kernel runtime result.
 
-The patched source, including the shared authorization and stale-creator predicates, built successfully in [run 50193901689](https://github.com/Screwyougucci/IOHIDFamily/actions/runs/50193901689). The build compiles the KEXT artifact but does not load or boot it.
+The patched source, including the shared authorization and stale-creator predicates, passes the host-side 19-case matrix. The earlier run [50193901689](https://github.com/Screwyougucci/IOHIDFamily/actions/runs/50193901689) was initially described as a successful KEXT build, but later log inspection showed it targeted the resource-only `IOHIDSystem` bundle target, not the `IOHIDFamily` target that compiles `IOHIDSystem.cpp`. A corrected build workflow is now present; its result must be checked before claiming an executable build.
 
 ## Classification and impact boundary
 
