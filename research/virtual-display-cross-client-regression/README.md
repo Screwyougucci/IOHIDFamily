@@ -1,49 +1,73 @@
 # Virtual-display cross-client ownership investigation
 
-Status: source-review hypothesis only; no vulnerability or impact has been demonstrated.
+Status: **the cross-process authorization bypass was reproduced on the hosted macOS runner; a source patch is implemented and compiles, but the patched kernel has not yet been runtime-tested.**
 
-## Scope
+## Scope and safety
 
-This branch tracks whether one IOHIDParamUserClient connection can unregister or alter a synthetic virtual display registered by a different connection.
+This investigation is limited to synthetic virtual displays created by the test harness. The test uses two independently executed processes and only the token created by process A. It must never target physical displays or displays owned by unrelated processes.
 
-Only synthetic test displays created by the harness may be used in any future runtime test. Do not target physical displays or displays owned by unrelated processes.
+## Source review
 
-## Source facts confirmed in this revision
+The parameter user client selector table maps:
 
-- IOHIDParamUserClient is created for kIOHIDParamConnectType in IOHIDSystem::newUserClientGated().
-- IOHIDParamUserClient derives from IOUserClient2022 and does not declare its own initWithTask override in IOHIDUserClient.h.
-- Its externalMethod forwards to IOUserClient::externalMethod().
-- Its selector table maps 7 to extRegisterVirtualDisplay (0 scalar inputs, 1 scalar output), 8 to extUnregisterVirtualDisplay (1 scalar input, 0 outputs), and 9 to extSetVirtualDisplayBounds (5 scalar inputs, 0 outputs).
-- extUnregisterVirtualDisplay converts the supplied token to a screen index and invokes doUnregisterScreen.
-- unregisterScreenGated clears creator_pid when removing a screen. The inspected function does not visibly compare creator_pid with the calling process.
-- setDisplayBoundsGated validates the index and rejects physical screens, but the inspected function does not visibly compare creator_pid with the calling process.
-- The separate IOHIDUserClient used for kIOHIDServerConnectType has an explicit com.apple.hid.system.server-access entitlement check. That check must not be incorrectly attributed to IOHIDParamUserClient.
+- selector 7: register a synthetic virtual display;
+- selector 8: unregister a synthetic virtual display;
+- selector 9: change synthetic virtual-display bounds.
 
-## Questions that must be resolved before a runtime claim
+The fork's original implementation did not bind those synthetic-display mutations to the process that registered the display. The current upstream `apple-oss-distributions/IOHIDFamily` main-branch versions of `IOHIDSystem.cpp` and `ev_private.h` were checked during this review and did not contain the creator-identity fields/helper added by this patch (source blob SHAs: `be0aad82ba82d184559ada435f85cd97f00b7f0e` and `212ed4d8b652cd44a926487214ad35d59e9431ed`).
 
-1. What authorization is applied by IOServiceOpen / IOUserClient2022 initialization for kIOHIDParamConnectType on current macOS?
-2. Is kIOHIDParamConnectType accessible to an ordinary unentitled process, or only to trusted system clients?
-3. Is the screen token intentionally a public index-like handle, or protected by an upstream capability/connection check?
-4. Does a second connection's unregister or bounds call actually affect a synthetic display owned by the first connection?
-5. Does the behavior reproduce on a current public macOS configuration?
+The separate `IOHIDUserClient` used for `kIOHIDServerConnectType` has an explicit `com.apple.hid.system.server-access` entitlement check. That check must not be incorrectly attributed to `IOHIDParamUserClient`.
 
-## Runtime test requirements
+## Reproduction evidence
 
-A future macOS test must use two independently launched test processes and a display created solely by process A for the test. Process A may pass its test token to process B through a temporary local IPC channel. Process B may attempt only the documented synthetic-display operations against that test token. Process A must verify whether its own synthetic display remains and whether its bounds changed. Both processes must clean up their own test resources on all paths.
+GitHub Actions run [50178521650](https://github.com/Screwyougucci/IOHIDFamily/actions/runs/50178521650) ran the two-process probe against the hosted runner's already-running macOS kernel (macOS 26.7.3, build 25G342, x86_64; source revision `fc2eabbb4b587f14263b20f5ae5e15ac2b04d8bc`).
 
-A hosted GitHub macOS runner may not expose the real WindowServer/HID environment. A compile pass is not a runtime security result. An access-denied result on a hosted runner is an environment/authorization observation, not proof that the code is secure.
+Observed output:
 
-## Current assessment
+```text
+Owner registered synthetic token 262
+Owner pre-child bounds control: 0x0
+Child selector 9 returned 0x0
+Child selector 8 returned 0x0
+Owner post-child bounds check: 0xe00002c2
+RESULT: CROSS_PROCESS_AUTHORIZATION_BYPASS_REPRODUCED
+```
 
-Potential impact, if all access and cross-client behavior are proven: local virtual-display integrity or availability. This is not currently an LPE, kernel code execution, physical-display control, or data disclosure finding. Severity and bounty eligibility remain unknown and may be low or not eligible.
+This demonstrates that the second process's bounds and unregister requests were accepted and that the owner could no longer use the display afterward. The final owner check is consistent with the child having removed the synthetic display. The test does not independently read back the changed bounds before the child unregisters it.
 
-## Reproduction evidence checklist
+## Patch implemented
 
-- macOS version and build
-- hardware / runner type
-- process A and B identities and entitlements
-- IOServiceOpen return codes for both processes
-- selector return codes and exact scalar arguments
-- before/after synthetic display state
-- cleanup result
-- comparison against current upstream source and public advisories
+The current branch records both the creator PID (for diagnostics/stale-slot handling) and a stable process unique ID. The public selector 8 and 9 entry points obtain the caller's unique ID and fail closed if it is unavailable. The command-gated mutation functions compare that ID with the recorded creator ID. Registration also fails closed if it cannot obtain a creator identity. Stale-slot detection compares the process unique ID as well as the PID to avoid treating a reused PID as the original creator.
+
+The legacy kernel-internal `unregisterScreen(int token)` path still invokes the gated helper without a user caller ID. This is a separate internal path; the user-client selector must continue to require a nonzero caller identity. Any future changes to this path must preserve that distinction and confirm it cannot be invoked by an untrusted user client.
+
+## Verification status
+
+- **Reproduction on the stock runner kernel:** confirmed by run 50178521650.
+- **Static ownership regression checks:** passed on current source commit `5eb55ccaf16529505580d4f2cc9f3bc202419fc5` in run [50190262751](https://github.com/Screwyougucci/IOHIDFamily/actions/runs/50190262751).
+- **Patched IOHIDSystem build:** passed in run [50190242872](https://github.com/Screwyougucci/IOHIDFamily/actions/runs/50190242872), building the source at `3e18e673ab3fd15330329698c6083563cf70ad26`. The later commit `5eb55cc` changed the regression test, not `IOHIDSystem.cpp`.
+- **Patched-kernel runtime regression:** **not yet run**. The build workflow compiles a KEXT artifact but does not install or boot it. The runtime-probe workflow executes against the runner's existing kernel, not the newly compiled artifact. Therefore a green build or source check is not proof that the patch works at runtime.
+- **Runtime workflow behavior:** an unavailable/timeout result must be reported as inconclusive and must not be converted into a successful CI result.
+
+## Required patched-runtime test matrix
+
+A suitable test environment must actually load/boot the patched implementation. Then run at least:
+
+1. Process A registers a synthetic display; A can change its bounds.
+2. Process B, using a separate process and client connection, cannot change A's bounds; selector 9 returns `kIOReturnNotPermitted`.
+3. Process B cannot unregister A's display; selector 8 returns `kIOReturnNotPermitted`.
+4. A can still change its bounds after B's attempts and can unregister its own display.
+5. A second test confirms an owner can unregister its own display without another process participating.
+6. An owner exit followed by slot reuse does not grant the new process the old owner's identity.
+7. Invalid tokens, empty slots, internal physical displays, and repeated unregister/bounds calls fail safely without corrupting screen state.
+8. Repeat with concurrent requests and verify no race allows an unauthorized mutation.
+
+A hosted GitHub runner that does not boot the patched kernel cannot satisfy this matrix. A test against the stock host kernel is useful as a baseline reproduction only.
+
+## Classification and impact boundary
+
+The demonstrated issue is a **local cross-process authorization failure** affecting synthetic virtual-display integrity/availability. CWE-862 (Missing Authorization) is a reasonable provisional mapping. The current evidence does **not** demonstrate privilege escalation, arbitrary kernel code execution, physical-display control, or data disclosure. Severity, affected release range, upstream acceptance, and bounty eligibility remain unconfirmed.
+
+## Repository state at review
+
+The work is on `research/virtual-display-cross-client-regression`, 36 commits ahead of this fork's `main`. No pull request is open and branch protection is disabled. Do not merge or describe the issue as fixed until the patched-runtime matrix has passed in an environment that actually runs the patched code.
