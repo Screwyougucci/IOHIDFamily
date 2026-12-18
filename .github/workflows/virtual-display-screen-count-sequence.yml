@@ -1,0 +1,35 @@
+name: Synthetic screen-count bookkeeping sequence
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - research/virtual-display-cross-client-regression
+    paths:
+      - 'tests/virtual-display-screen-count-sequence.c'
+      - '.github/workflows/virtual-display-screen-count-sequence.yml'
+permissions:
+  contents: read
+jobs:
+  sequence:
+    runs-on: macos-26
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Record host
+        run: |
+          sw_vers
+          uname -a
+      - name: Compile bounded synthetic-only probe
+        run: |
+          clang -Wall -Wextra -Werror tests/virtual-display-screen-count-sequence.c -framework IOKit -o /tmp/screen-count-sequence
+      - name: Run sequence and clean up every test-created token
+        run: |
+          python3 - <<'PY'
+          import subprocess, sys
+          try:
+              result = subprocess.run(["/tmp/screen-count-sequence"], text=True, timeout=30, check=False)
+          except subprocess.TimeoutExpired:
+              print("::error::Sequence timed out; result is inconclusive.")
+              sys.exit(77)
+          sys.exit(result.returncode)
+          PY
