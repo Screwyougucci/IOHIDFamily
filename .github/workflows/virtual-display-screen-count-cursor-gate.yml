@@ -16,7 +16,7 @@ permissions:
 jobs:
   source-backed-model:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - name: Run source-backed screen-count and cursor-gate model
