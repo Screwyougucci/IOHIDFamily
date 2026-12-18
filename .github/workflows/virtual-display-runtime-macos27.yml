@@ -1,0 +1,55 @@
+name: Virtual display runtime probe on macOS 27
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - research/virtual-display-cross-client-regression
+    paths:
+      - "tests/virtual-display-two-process.c"
+      - ".github/workflows/virtual-display-runtime-macos27.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  macos-27-runtime-probe:
+    # xcode-27 is GitHub's macOS 27 Apple-Silicon runner image.
+    # This tests the runner's stock kernel, not the proposed patched kernel.
+    runs-on: xcode-27
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Record runner environment
+        run: |
+          echo "Runner: $RUNNER_NAME"
+          sw_vers
+          uname -a
+          clang --version
+      - name: Build bounded two-process probe
+        run: |
+          clang -Wall -Wextra -Werror tests/virtual-display-two-process.c \
+            -framework IOKit -framework CoreFoundation \
+            -o /tmp/virtual-display-two-process
+      - name: Run synthetic-display cross-process probe
+        run: |
+          python3 - <<'PY'
+          import subprocess
+          import sys
+
+          try:
+              result = subprocess.run(
+                  ["/tmp/virtual-display-two-process"],
+                  check=False,
+                  timeout=60,
+              )
+          except subprocess.TimeoutExpired:
+              print("::error::Probe exceeded 60 seconds; runtime result is inconclusive.")
+              sys.exit(77)
+
+          if result.returncode == 77:
+              print("::error::Runtime environment could not exercise IOHIDSystem; result is inconclusive.")
+              sys.exit(77)
+
+          sys.exit(result.returncode)
+          PY
