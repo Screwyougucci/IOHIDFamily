@@ -76,6 +76,22 @@ A suitable test environment must actually load/boot the patched implementation. 
 
 A hosted GitHub runner that does not boot the patched kernel cannot satisfy this matrix. A test against the stock host kernel is useful as a baseline reproduction only.
 
+## Additional impact review: graphics-backed screen tokens
+
+The vulnerable upstream `unregisterScreenGated(int)` implementation removed any populated `EvScreen` slot: it released `screen_ptr->instance` and cleared the screen state without checking whether the slot represented a synthetic display or a graphics-device-backed display. The graphics-backed registration path stores its returned token as `SCREENTOKEN + index` in `IOHIDUserClient::_screenTokens`. The parameter user client exposes selector 8 and the public reproduction already demonstrates that an unprivileged local process can open that parameter client when `eventsOpen` is active.
+
+Taken together, source inspection indicates a **potential broader impact**: a process able to guess a live graphics-backed screen token may be able to unregister that screen as well, not merely another process's synthetic display. This was deliberately **not attempted on a live runner**, because doing so could disrupt its active display and would not be necessary to prove the synthetic-display bug. The exact user-visible effect, recoverability, and whether every deployment exposes a guessable active token remain unverified.
+
+The patch's shared unregister predicate explicitly denies a user caller from removing a graphics-device screen (its creator identity is zero), while preserving the zero-identity kernel-internal cleanup path. The host-side authorization matrix includes both assertions.
+
+## Additional regression tests
+
+The production authorization predicates now live in `IOHIDSystem/IOHIDVirtualDisplayOwnership.h`, which is included by the kernel source and compiled directly by a host-side test. GitHub Actions run [50193743095](https://github.com/Screwyougucci/IOHIDFamily/actions/runs/50193743095) passed the source integration checks and all 15 authorization-matrix cases, including owner vs. foreign process, zero identity, ownerless synthetic slots, graphics-backed screens, empty slots, and distinct 64-bit identities.
+
+The expanded stock-host probe [50193742965](https://github.com/Screwyougucci/IOHIDFamily/actions/runs/50193742965) compiled and ran. It confirmed that malformed tokens (0, 255, 4352, and UINT64_MAX) return `kIOReturnBadArgument` for both selectors 8 and 9, while the cross-process synthetic-display bypass remains reproducible on the unpatched host kernel. This is a baseline reproduction, not a patched-kernel runtime result.
+
+The patched source, including the shared predicate header, built successfully in [run 50193639569](https://github.com/Screwyougucci/IOHIDFamily/actions/runs/50193639569). The build compiles the KEXT artifact but does not load or boot it.
+
 ## Classification and impact boundary
 
 The demonstrated issue is a **local cross-process authorization failure** affecting synthetic virtual-display integrity/availability. CWE-862 (Missing Authorization) is a reasonable provisional mapping. The current evidence does **not** demonstrate privilege escalation, arbitrary kernel code execution, physical-display control, or data disclosure. Severity, affected release range, upstream acceptance, and bounty eligibility remain unconfirmed.
