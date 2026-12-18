@@ -1142,7 +1142,11 @@ IOHIDSystem::registerScreenGated(IOGraphicsDevice *io_gd,
         }
         else if (screen_ptr->creator_pid) {
             proc_t isStillAlive = proc_find(screen_ptr->creator_pid);
-            if (isStillAlive && proc_uniqueid(isStillAlive) == screen_ptr->creator_uniqueid) {
+            uint64_t live_uniqueid = isStillAlive ? proc_uniqueid(isStillAlive) : 0;
+            if (IOHIDVirtualDisplayCreatorStillAlive(
+                    isStillAlive != NULL,
+                    live_uniqueid,
+                    screen_ptr->creator_uniqueid)) {
                 // The original creator process is still alive.
                 screen_ptr = NULL;
                 proc_rele(isStillAlive);
