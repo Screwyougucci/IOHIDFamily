@@ -72,4 +72,14 @@ require(
     header,
     "header declarations match stable-identity callback signatures",
 )
+require(
+    r"if \(result == kIOReturnSuccess && \(index >= 0\) && \(index < EV_MAX_SCREENS\)\)[\s\S]{0,180}?\*token = SCREENTOKEN \+ index;[\s\S]{0,120}?\*token = 0;",
+    source,
+    "registration returns no token when registration itself fails",
+)
+require(
+    r"if \(screen_ptr->displayBounds &&\s*\(\(!caller_uniqueid && !screen_ptr->instance\)\s*\|\|\s*\(caller_uniqueid && screen_ptr->creator_uniqueid != caller_uniqueid\)\)\)",
+    source,
+    "zero-identity internal cleanup cannot unregister a user-created synthetic display",
+)
 print("SOURCE_OWNERSHIP_REGRESSION_PASS")
