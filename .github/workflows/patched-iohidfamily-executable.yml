@@ -1,0 +1,75 @@
+name: Patched IOHIDFamily executable build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - research/virtual-display-cross-client-regression
+    paths:
+      - 'IOHIDSystem/**'
+      - 'IOHIDFamily.xcodeproj/**'
+      - '.github/workflows/patched-iohidfamily-executable.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Record build environment
+        run: |
+          sw_vers
+          xcodebuild -version
+          uname -a
+
+      - name: Add diagnostic shim for Apple-only xcconfig
+        shell: bash
+        run: |
+          developer_dir="$(xcode-select -p)"
+          config="$developer_dir/AppleInternal/XcodeConfig/AppleFeatures.xcconfig"
+          if [ ! -e "$config" ]; then
+            sudo mkdir -p "$(dirname "$config")"
+            printf '// Diagnostic public-runner shim; no Apple internal flags.\n' | sudo tee "$config" >/dev/null
+          fi
+          test -f "$config"
+
+      - name: Build actual IOHIDFamily target (contains IOHIDSystem.cpp)
+        shell: bash
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project IOHIDFamily.xcodeproj \
+            -target IOHIDFamily \
+            -configuration Debug \
+            -sdk macosx \
+            CODE_SIGNING_ALLOWED=NO \
+            build | tee /tmp/iohidfamily-build.log
+
+      - name: Verify executable exists and archive the built kext
+        shell: bash
+        run: |
+          set -euo pipefail
+          KEXT="build/UninstalledProducts/macosx/IOHIDFamily.kext"
+          test -d "$KEXT/Contents/MacOS"
+          echo "KEXT bundle contents:"
+          find "$KEXT" -maxdepth 4 -type f -print
+          executable="$(find "$KEXT/Contents/MacOS" -maxdepth 1 -type f -print -quit)"
+          test -n "$executable"
+          test -s "$executable"
+          file "$executable"
+          echo "Verified executable: $executable"
+          mkdir -p /tmp/patched-iohidfamily
+          ditto "$KEXT" /tmp/patched-iohidfamily/IOHIDFamily.kext
+          shasum -a 256 "$executable" | tee /tmp/patched-iohidfamily/executable.sha256
+          cp /tmp/iohidfamily-build.log /tmp/patched-iohidfamily/build.log
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: patched-iohidfamily-kext
+          path: /tmp/patched-iohidfamily
+          if-no-files-found: error
+          retention-days: 30
