@@ -64,6 +64,32 @@ static kern_return_t unregister_display(io_connect_t connection,
         args, 1, NULL, NULL);
 }
 
+static int check_invalid_tokens(io_connect_t connection) {
+    const uint64_t invalid_tokens[] = {
+        0,
+        255,
+        256 + 4096,
+        UINT64_MAX
+    };
+
+    for (size_t i = 0; i < sizeof(invalid_tokens) / sizeof(invalid_tokens[0]); i++) {
+        uint64_t token = invalid_tokens[i];
+        kern_return_t unregister_kr = unregister_display(connection, token);
+        kern_return_t bounds_kr = set_bounds(
+            connection, token, -1, 1, -1, 1);
+        fprintf(stdout,
+                "Invalid-token check token %llu: selector 8=0x%x selector 9=0x%x\\n",
+                (unsigned long long)token, unregister_kr, bounds_kr);
+        if (unregister_kr != kIOReturnBadArgument ||
+            bounds_kr != kIOReturnBadArgument) {
+            fprintf(stderr, "Unexpected result for invalid token %llu\\n",
+                    (unsigned long long)token);
+            return 1;
+        }
+    }
+    return 0;
+}
+
 // The child receives two tokens created by the parent. The first token is
 // used only for the bounds authorization test; the second only for unregister.
 // This prevents one operation from hiding the result of the other.
@@ -110,6 +136,12 @@ int main(int argc, char **argv) {
     if (owner == MACH_PORT_NULL) {
         fprintf(stderr, "RESULT: PARAM_OPEN_DENIED_OR_SERVICE_NOT_READY\n");
         return 77;
+    }
+
+    if (check_invalid_tokens(owner) != 0) {
+        IOServiceClose(owner);
+        fprintf(stderr, "RESULT: INVALID_TOKEN_VALIDATION_FAILED\\n");
+        return 1;
     }
 
     uint64_t bounds_token = 0;
