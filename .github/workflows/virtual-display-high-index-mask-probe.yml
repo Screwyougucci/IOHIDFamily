@@ -1,0 +1,43 @@
+name: Synthetic high-index cursor-mask probe
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - research/virtual-display-cross-client-regression
+    paths:
+      - 'tests/virtual-display-high-index-mask.c'
+      - '.github/workflows/virtual-display-high-index-mask-probe.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  high-index-mask:
+    runs-on: macos-26
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Record host
+        run: |
+          sw_vers
+          uname -a
+      - name: Compile bounded synthetic-only probe
+        run: |
+          clang -Wall -Wextra -Werror tests/virtual-display-high-index-mask.c \
+            -framework IOKit -o /tmp/virtual-display-high-index-mask
+      - name: Exercise high-index synthetic slots and clean up
+        run: |
+          python3 - <<'PY'
+          import subprocess
+          import sys
+          try:
+              result = subprocess.run(
+                  ["/tmp/virtual-display-high-index-mask"],
+                  text=True, timeout=30, check=False
+              )
+          except subprocess.TimeoutExpired:
+              print("::error::High-index probe timed out; result is inconclusive.")
+              sys.exit(77)
+          sys.exit(result.returncode)
+          PY
