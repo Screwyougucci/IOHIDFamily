@@ -44,4 +44,14 @@ IOHIDVirtualDisplayCanSetBounds(bool hasDisplayBounds,
            creatorUniqueID == callerUniqueID;
 }
 
+static inline bool
+IOHIDVirtualDisplayCreatorStillAlive(bool creatorProcessFound,
+                                     uint64_t liveProcessUniqueID,
+                                     uint64_t creatorUniqueID)
+{
+    return creatorProcessFound &&
+           creatorUniqueID != 0 &&
+           liveProcessUniqueID == creatorUniqueID;
+}
+
 #endif /* IOHID_VIRTUAL_DISPLAY_OWNERSHIP_H */
