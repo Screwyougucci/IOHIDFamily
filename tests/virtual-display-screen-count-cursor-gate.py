@@ -94,3 +94,49 @@ assert not periodic_work_scheduled
 assert not cursor_start_enters_active_branch
 print("RESULT: STALE_OCCUPIED_SLOT_CAN_BE_HIDDEN_FROM_CURSOR_GATES")
 print("LIMIT: deterministic source-backed model only; not a live kernel cursor-event observation.")
+
+
+# Exhaustively search short synthetic-only operation sequences for the first
+# state where the count says "no screens" while at least one slot is occupied.
+from collections import deque
+
+initial = ((False, False, False), 0, ())
+queue = deque([initial])
+seen = {(initial[0], initial[1])}
+counterexample = None
+while queue:
+    state, count, history = queue.popleft()
+    if count == 0 and any(state):
+        counterexample = (state, count, history)
+        break
+    if len(history) >= 8:
+        continue
+
+    # Registration uses the first free slot, matching registerScreenGated.
+    if False in state:
+        idx = state.index(False)
+        next_state = list(state)
+        next_state[idx] = True
+        next_count = max(count, idx + 1)
+        key = (tuple(next_state), next_count)
+        if key not in seen:
+            seen.add(key)
+            queue.append((key[0], key[1], history + (f"register->{idx}",)))
+
+    # Unregister may target any occupied synthetic slot.
+    for idx, occupied_now in enumerate(state):
+        if occupied_now:
+            next_state = list(state)
+            next_state[idx] = False
+            next_count = count - 1
+            key = (tuple(next_state), next_count)
+            if key not in seen:
+                seen.add(key)
+                queue.append((key[0], key[1], history + (f"unregister({idx})",)))
+
+assert counterexample is not None, "expected BFS to find a false-zero state"
+bad_state, bad_count, bad_history = counterexample
+print(f"EXHAUSTIVE: shortest false-zero sequence ({len(bad_history)} operations): {' -> '.join(bad_history)}")
+print(f"EXHAUSTIVE: count={bad_count}; occupied_slots={[i for i, v in enumerate(bad_state) if v]}")
+assert bad_count == 0 and any(bad_state)
+print("RESULT: SHORTEST_FALSE_ZERO_COUNTEREXAMPLE_FOUND")
