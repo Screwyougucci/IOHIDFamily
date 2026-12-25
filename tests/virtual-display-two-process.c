@@ -230,23 +230,23 @@ int main(int argc, char **argv) {
     // acceptance and token liveness, not independent observation of coordinates.
     kern_return_t owner_bounds_after = set_bounds(
         owner, bounds_token, -32001, -32000, -32001, -32000);
-    fprintf(stdout, "E4 owner bounds-token post-child change request: 0x%x (%s)\\n",
+    fprintf(stdout, "E4 owner bounds-token post-child change request: 0x%x (%s)\n",
             owner_bounds_after, mach_error_string(owner_bounds_after));
 
     kern_return_t owner_unregister_token_after = set_bounds(
         owner, unregister_token, -31501, -31500, -31501, -31500);
-    fprintf(stdout, "E4 owner unregister-token post-child live-token check: 0x%x (%s)\\n",
+    fprintf(stdout, "E4 owner unregister-token post-child live-token check: 0x%x (%s)\n",
             owner_unregister_token_after,
             mach_error_string(owner_unregister_token_after));
 
     kern_return_t owner_unregister_after = unregister_display(
         owner, unregister_token);
-    fprintf(stdout, "E4 owner unregister-token post-child: 0x%x (%s)\\n",
+    fprintf(stdout, "E4 owner unregister-token post-child: 0x%x (%s)\n",
             owner_unregister_after, mach_error_string(owner_unregister_after));
 
     kern_return_t owner_cleanup_bounds = unregister_display(
         owner, bounds_token);
-    fprintf(stdout, "Owner cleanup bounds-token: 0x%x (%s)\\n",
+    fprintf(stdout, "Owner cleanup bounds-token: 0x%x (%s)\n",
             owner_cleanup_bounds, mach_error_string(owner_cleanup_bounds));
     IOServiceClose(owner);
 
