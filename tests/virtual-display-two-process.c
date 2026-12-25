@@ -228,7 +228,7 @@ int main(int argc, char **argv) {
     // There is no direct read-back API for synthetic bounds, so the bounds
     // result records acceptance of a changed value, not independent read-back.
     kern_return_t owner_bounds_after = set_bounds(
-        owner, bounds_token, -33001, -33000, -33001, -33000);
+        owner, bounds_token, -32001, -32000, -32001, -32000);
     fprintf(stdout, "E4 owner bounds-token post-child change request: 0x%x (%s)\n",
             owner_bounds_after, mach_error_string(owner_bounds_after));
 
