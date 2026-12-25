@@ -114,3 +114,12 @@ The source loops over 64 screens but uses 32-bit `UInt32` masks and expressions 
 ## Correct-target build blocker
 
 The corrected `IOHIDFamily` target build in [run 50194356937](https://github.com/Screwyougucci/IOHIDFamily/actions/runs/50194356937) reached compilation but failed on public-runner toolchain/project incompatibilities before producing a KEXT executable. Logged blockers include the unknown warning option `-Werror=xnu-typed-allocators` and a deprecated `IOHIDWorkLoop` declaration treated as an error. This is not evidence that the ownership patch itself compiled successfully or failed to compile; the log shows unrelated translation units failing first. No patched KEXT has been loaded.
+
+
+## E4 and E5 owner-control cases
+
+- **E4** is covered by `tests/virtual-display-two-process.c`. After process B attempts a distinct bounds change on A's first synthetic token and tries to unregister A's second token, process A submits another distinct bounds change and unregisters its own second token. The API has no direct bounds read-back, so a successful bounds call proves acceptance of the request, not independent observation of stored coordinates.
+- The stock-host baseline in [run 50327865337](https://github.com/Screwyougucci/IOHIDFamily/actions/runs/50327865337) reproduced the existing bypass: B's selector 9 and selector 8 calls succeeded, and A's later unregister of the second token returned invalid argument. This is evidence from the unpatched runner kernel, not patched-kernel verification.
+- **E5** is covered separately by `tests/virtual-display-owner-only.c`. A single process registers a synthetic display, changes its bounds, unregisters it, and confirms that the stale token is rejected. It never starts a child process or targets a physical display.
+- The E5 workflow is [run 51840761537](https://github.com/Screwyougucci/IOHIDFamily/actions/runs/51840761537). Its current status is queued. It exercises the runner's loaded kernel and cannot establish patched-kernel behavior.
+- Neither case loads the patched kext. Runtime qualification of the patch still requires an environment that boots the patched implementation.
