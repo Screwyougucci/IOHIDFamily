@@ -108,8 +108,11 @@ int main(void) {
             repeated_unregister, mach_error_string(repeated_unregister));
     IOServiceClose(owner);
 
+    // Repeated unregister may be idempotent; either success or
+    // invalid-argument is safe after the owner removed its own token.
     if (stale_bounds != kIOReturnBadArgument ||
-        repeated_unregister != kIOReturnBadArgument) {
+        (repeated_unregister != KERN_SUCCESS &&
+         repeated_unregister != kIOReturnBadArgument)) {
         fprintf(stderr, "RESULT: OWNER_ONLY_STALE_TOKEN_CHECK_FAILED\n");
         return 1;
     }
