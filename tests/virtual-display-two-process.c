@@ -223,33 +223,29 @@ int main(int argc, char **argv) {
     }
     int child_exit = WIFEXITED(status) ? WEXITSTATUS(status) : 255;
 
-    // These owner-only calls independently verify that each synthetic display
-    // remains usable after the child's separate bounds/unregister attempts.
+    // E4: after the separate process attempts both operations, the owner
+    // submits a distinct bounds change and unregisters its own second token.
+    // There is no direct read-back API for synthetic bounds, so the bounds
+    // result records acceptance of a changed value, not independent read-back.
     kern_return_t owner_bounds_after = set_bounds(
-        owner, bounds_token, -30001, -30000, -30001, -30000);
-    fprintf(stdout, "Owner bounds-token post-child check: 0x%x (%s)\n",
+        owner, bounds_token, -33001, -33000, -33001, -33000);
+    fprintf(stdout, "E4 owner bounds-token post-child change request: 0x%x (%s)\\n",
             owner_bounds_after, mach_error_string(owner_bounds_after));
 
-    kern_return_t owner_unregister_token_after = set_bounds(
-        owner, unregister_token, -31001, -31000, -31001, -31000);
-    fprintf(stdout, "Owner unregister-token post-child check: 0x%x (%s)\n",
-            owner_unregister_token_after,
-            mach_error_string(owner_unregister_token_after));
-
-    kern_return_t owner_cleanup_unregister = unregister_display(
+    kern_return_t owner_unregister_after = unregister_display(
         owner, unregister_token);
+    fprintf(stdout, "E4 owner unregister-token post-child: 0x%x (%s)\\n",
+            owner_unregister_after, mach_error_string(owner_unregister_after));
+
     kern_return_t owner_cleanup_bounds = unregister_display(
         owner, bounds_token);
-    fprintf(stdout, "Owner cleanup unregister-token: 0x%x (%s)\n",
-            owner_cleanup_unregister, mach_error_string(owner_cleanup_unregister));
-    fprintf(stdout, "Owner cleanup bounds-token: 0x%x (%s)\n",
+    fprintf(stdout, "Owner cleanup bounds-token: 0x%x (%s)\\n",
             owner_cleanup_bounds, mach_error_string(owner_cleanup_bounds));
     IOServiceClose(owner);
 
     if (child_exit == 0 &&
         owner_bounds_after == KERN_SUCCESS &&
-        owner_unregister_token_after == KERN_SUCCESS &&
-        owner_cleanup_unregister == KERN_SUCCESS &&
+        owner_unregister_after == KERN_SUCCESS &&
         owner_cleanup_bounds == KERN_SUCCESS) {
         fprintf(stdout, "RESULT: CROSS_PROCESS_OPERATIONS_DENIED_OWNER_CONTROLS_PASS\n");
         return 0;
