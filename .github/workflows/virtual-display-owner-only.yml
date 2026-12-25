@@ -110,3 +110,13 @@ jobs:
           print(f"::error::E5 failed (exit {result.returncode}).")
           sys.exit(1)
           PY
+
+      - name: Summarize runtime scope
+        if: always()
+        run: |
+          {
+            echo "## E4/E5 runtime scope"
+            echo "- These probes exercise the hosted runner's loaded kernel."
+            echo "- E4 baseline reproduction is not patched-kernel verification."
+            echo "- Patch qualification still requires booting the patched implementation."
+          } >> "$GITHUB_STEP_SUMMARY"
