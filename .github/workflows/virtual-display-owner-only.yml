@@ -16,7 +16,7 @@ jobs:
   owner-only-runtime:
     # This checks the runner's loaded kernel. It does not load the separately
     # built patch, so it is not patched-kernel qualification evidence.
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
