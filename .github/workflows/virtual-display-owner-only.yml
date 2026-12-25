@@ -1,0 +1,54 @@
+name: Virtual display owner-only runtime test
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - research/virtual-display-e4-e5-checks
+    paths:
+      - "tests/virtual-display-owner-only.c"
+      - ".github/workflows/virtual-display-owner-only.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  owner-only-runtime:
+    # This checks the runner's loaded kernel. It does not load the separately
+    # built patch, so it is not patched-kernel qualification evidence.
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Record runner environment
+        run: |
+          sw_vers
+          uname -a
+          clang --version
+
+      - name: Build owner-only synthetic-display probe
+        run: |
+          clang -Wall -Wextra -Werror tests/virtual-display-owner-only.c \
+            -framework IOKit -o /tmp/virtual-display-owner-only
+
+      - name: Run E5 owner-only synthetic-display case
+        run: |
+          python3 - <<'PY'
+          import subprocess
+          import sys
+
+          try:
+              result = subprocess.run(
+                  ["/tmp/virtual-display-owner-only"],
+                  check=False,
+                  timeout=60,
+              )
+          except subprocess.TimeoutExpired:
+              print("::error::Owner-only probe timed out; runtime result is inconclusive.")
+              sys.exit(77)
+
+          if result.returncode == 77:
+              print("::error::Runner could not exercise IOHIDSystem; result is inconclusive.")
+          sys.exit(result.returncode)
+          PY
