@@ -229,12 +229,12 @@ int main(int argc, char **argv) {
     // result records acceptance of a changed value, not independent read-back.
     kern_return_t owner_bounds_after = set_bounds(
         owner, bounds_token, -33001, -33000, -33001, -33000);
-    fprintf(stdout, "E4 owner bounds-token post-child change request: 0x%x (%s)\\n",
+    fprintf(stdout, "E4 owner bounds-token post-child change request: 0x%x (%s)\n",
             owner_bounds_after, mach_error_string(owner_bounds_after));
 
     kern_return_t owner_unregister_after = unregister_display(
         owner, unregister_token);
-    fprintf(stdout, "E4 owner unregister-token post-child: 0x%x (%s)\\n",
+    fprintf(stdout, "E4 owner unregister-token post-child: 0x%x (%s)\n",
             owner_unregister_after, mach_error_string(owner_unregister_after));
 
     kern_return_t owner_cleanup_bounds = unregister_display(
