@@ -1,0 +1,75 @@
+name: E5 patched IOHIDFamily build qualification
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - research/virtual-display-e4-e5-checks
+    paths:
+      - "IOHIDSystem/**"
+      - "IOHIDFamily.xcodeproj/**"
+      - ".github/workflows/e5-patched-build.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-patched-kext:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Record toolchain
+        run: |
+          sw_vers
+          xcodebuild -version
+          uname -a
+
+      - name: Add diagnostic shim for Apple-only xcconfig
+        shell: bash
+        run: |
+          developer_dir="$(xcode-select -p)"
+          config="$developer_dir/AppleInternal/XcodeConfig/AppleFeatures.xcconfig"
+          if [ ! -e "$config" ]; then
+            sudo mkdir -p "$(dirname "$config")"
+            printf '// Public-runner diagnostic shim; no Apple internal flags.\n' | sudo tee "$config" >/dev/null
+          fi
+          test -f "$config"
+
+      - name: Build actual IOHIDFamily target
+        shell: bash
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project IOHIDFamily.xcodeproj \
+            -target IOHIDFamily \
+            -configuration Debug \
+            -sdk macosx \
+            CODE_SIGNING_ALLOWED=NO \
+            GCC_TREAT_WARNINGS_AS_ERRORS=NO \
+            'OTHER_CPLUSPLUSFLAGS=$(inherited) -Wno-error=unknown-warning-option -Wno-error=deprecated-declarations' \
+            'OTHER_CFLAGS=$(inherited) -Wno-error=unknown-warning-option -Wno-error=deprecated-declarations' \
+            build | tee /tmp/e5-iohidfamily-build.log
+
+      - name: Verify and archive the actual executable
+        shell: bash
+        run: |
+          set -euo pipefail
+          KEXT="build/UninstalledProducts/macosx/IOHIDFamily.kext"
+          test -d "$KEXT/Contents/MacOS"
+          executable="$(find "$KEXT/Contents/MacOS" -maxdepth 1 -type f -print -quit)"
+          test -n "$executable"
+          test -s "$executable"
+          file "$executable"
+          mkdir -p /tmp/e5-patched-iohidfamily
+          ditto "$KEXT" /tmp/e5-patched-iohidfamily/IOHIDFamily.kext
+          shasum -a 256 "$executable" | tee /tmp/e5-patched-iohidfamily/executable.sha256
+          cp /tmp/e5-iohidfamily-build.log /tmp/e5-patched-iohidfamily/build.log
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: e5-patched-iohidfamily-build
+          path: /tmp/e5-patched-iohidfamily
+          if-no-files-found: error
+          retention-days: 30
