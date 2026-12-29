@@ -44,9 +44,10 @@ jobs:
           xcodebuild \
             -project IOHIDFamily.xcodeproj \
             -target IOHIDFamily \
-            -configuration Debug \
             -sdk macosx \
             CODE_SIGNING_ALLOWED=NO \
+            GCC_TREAT_WARNINGS_AS_ERRORS=NO \
+            OTHER_CPLUSPLUSFLAGS='-Wno-unknown-warning-option -Wno-deprecated-declarations' \
             build | tee /tmp/iohidfamily-build.log
 
       - name: Verify executable exists and archive the built kext
