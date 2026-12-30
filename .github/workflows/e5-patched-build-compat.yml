@@ -1,0 +1,64 @@
+name: E5 patched IOHIDFamily compatibility build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - research/virtual-display-e4-e5-checks
+    paths:
+      - "IOHIDSystem/**"
+      - "IOHIDFamily.xcodeproj/**"
+      - ".github/workflows/e5-patched-build-compat.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-patched-kext:
+    # The source tree uses legacy IOKit typed-allocation forms. Validate against
+    # the previous public Xcode/SDK generation as well as the macos-26 runner.
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Record compatible toolchain
+        run: |
+          sw_vers
+          xcodebuild -version
+          xcode-select -p
+
+      - name: Build actual IOHIDFamily target
+        shell: bash
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project IOHIDFamily.xcodeproj \
+            -target IOHIDFamily \
+            -configuration Debug \
+            -sdk macosx \
+            CODE_SIGNING_ALLOWED=NO \
+            GCC_TREAT_WARNINGS_AS_ERRORS=NO \
+            build | tee /tmp/e5-compat-build.log
+
+      - name: Verify and archive actual executable
+        shell: bash
+        run: |
+          set -euo pipefail
+          KEXT="build/UninstalledProducts/macosx/IOHIDFamily.kext"
+          test -d "$KEXT/Contents/MacOS"
+          executable="$(find "$KEXT/Contents/MacOS" -maxdepth 1 -type f -print -quit)"
+          test -n "$executable"
+          test -s "$executable"
+          file "$executable"
+          mkdir -p /tmp/e5-compat-artifact
+          ditto "$KEXT" /tmp/e5-compat-artifact/IOHIDFamily.kext
+          shasum -a 256 "$executable" | tee /tmp/e5-compat-artifact/executable.sha256
+          cp /tmp/e5-compat-build.log /tmp/e5-compat-artifact/build.log
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: e5-patched-iohidfamily-compat-build
+          path: /tmp/e5-compat-artifact
+          if-no-files-found: error
+          retention-days: 30
