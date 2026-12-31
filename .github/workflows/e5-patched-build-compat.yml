@@ -15,9 +15,10 @@ permissions:
 
 jobs:
   build-patched-kext:
-    # The source tree uses legacy IOKit typed-allocation forms. Validate against
-    # the previous public Xcode/SDK generation as well as the macos-26 runner.
-    runs-on: macos-15
+    # Use the macOS 14 hosted image as a fallback after macOS 15 jobs were
+    # cancelled before runner steps began. The artifact gate still requires
+    # the real built kext executable and its SHA-256.
+    runs-on: macos-14
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
