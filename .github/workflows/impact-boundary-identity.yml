@@ -1,0 +1,35 @@
+name: Virtual display impact-boundary identity check
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - research/virtual-display-e4-e5-checks
+    paths:
+      - "tests/virtual-display-two-process.c"
+      - "tests/virtual-display-owner-only.c"
+      - "tests/impact-boundary-identity.py"
+      - ".github/workflows/impact-boundary-identity.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  impact-boundary:
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Record host
+        run: |
+          sw_vers
+          uname -a
+          id
+      - name: Compile bounded synthetic-display probes
+        run: |
+          clang -Wall -Wextra -Werror tests/virtual-display-two-process.c \
+            -framework IOKit -framework CoreFoundation -o /tmp/e4-probe
+          clang -Wall -Wextra -Werror tests/virtual-display-owner-only.c \
+            -framework IOKit -framework CoreFoundation -o /tmp/e5-probe
+      - name: Run E4/E5 and caller-credential boundary checks
+        run: python3 tests/impact-boundary-identity.py
