@@ -8,6 +8,7 @@ on:
     paths:
       - "IOHIDSystem/**"
       - "IOHIDFamily.xcodeproj/**"
+      - "kext.xcconfig"
       - ".github/workflows/e5-patched-build-compat.yml"
 
 permissions:
@@ -15,9 +16,7 @@ permissions:
 
 jobs:
   build-patched-kext:
-    # Use the Intel macOS 15 hosted image to avoid the ARM64 runner pool that
-    # repeatedly failed to acquire jobs. The artifact gate still requires
-    # the real built kext executable and its SHA-256.
+    # Public macOS runner; AppleInternal configuration is not distributed.
     runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
@@ -29,6 +28,21 @@ jobs:
           xcodebuild -version
           xcode-select -p
 
+      - name: Prepare public-runner configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Apple's private AppleFeatures.xcconfig is absent from hosted runners.
+          # Remove only that unavailable include in the disposable checkout.
+          # This is a compatibility/syntax build, not an Apple-internal release build.
+          grep -n 'AppleInternal/XcodeConfig/AppleFeatures.xcconfig' kext.xcconfig
+          sed -i '' '/AppleInternal\/XcodeConfig\/AppleFeatures.xcconfig/d' kext.xcconfig
+          if grep -q 'AppleInternal/XcodeConfig/AppleFeatures.xcconfig' kext.xcconfig; then
+            echo "Private Apple config include was not removed" >&2
+            exit 1
+          fi
+          echo "Using public-runner compatibility config; repository commit remains unchanged."
+
       - name: Build actual IOHIDFamily target
         shell: bash
         run: |
@@ -36,7 +50,7 @@ jobs:
           xcodebuild \
             -project IOHIDFamily.xcodeproj \
             -target IOHIDFamily \
-            -configuration Debug \
+            -configuration Development \
             -sdk macosx \
             CODE_SIGNING_ALLOWED=NO \
             GCC_TREAT_WARNINGS_AS_ERRORS=NO \
@@ -56,6 +70,7 @@ jobs:
           ditto "$KEXT" /tmp/e5-compat-artifact/IOHIDFamily.kext
           shasum -a 256 "$executable" | tee /tmp/e5-compat-artifact/executable.sha256
           cp /tmp/e5-compat-build.log /tmp/e5-compat-artifact/build.log
+          printf '%s\n' "PUBLIC_RUNNER_COMPATIBILITY_BUILD_ONLY" > /tmp/e5-compat-artifact/BUILD_SCOPE.txt
 
       - uses: actions/upload-artifact@v4
         with:
