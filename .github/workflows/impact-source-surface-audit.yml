@@ -1,0 +1,40 @@
+name: Virtual display impact source-surface audit
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - research/virtual-display-e4-e5-checks
+    paths:
+      - "IOHIDSystem/IOHIDSystem.cpp"
+      - "IOHIDSystem/IOHIDUserClient.cpp"
+      - "IOHIDSystem/IOHIPointing.cpp"
+      - "IOHIDSystem/IOHIDVirtualDisplayOwnership.h"
+      - "tests/impact-source-surface-audit.py"
+      - ".github/workflows/impact-source-surface-audit.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  source-surface:
+    runs-on: macos-26
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inventory process, file, network, and selector references
+        run: |
+          python3 tests/impact-source-surface-audit.py | tee impact-source-audit.txt
+          {
+            echo "## Impact source-surface inventory"
+            echo "This is a triage artifact; matches require manual call-graph review."
+            echo "It does not prove or disprove kernel execution, data disclosure, takeover, or remote reachability."
+            echo "SOURCE AUDIT OUTPUT:"
+            cat impact-source-audit.txt
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload source-surface inventory
+        uses: actions/upload-artifact@v4
+        with:
+          name: impact-source-surface-audit
+          path: impact-source-audit.txt
+          if-no-files-found: error
