@@ -15,10 +15,10 @@ permissions:
 
 jobs:
   build-patched-kext:
-    # Use the macOS 14 hosted image as a fallback after macOS 15 jobs were
-    # cancelled before runner steps began. The artifact gate still requires
+    # Use the Intel macOS 15 hosted image to avoid the ARM64 runner pool that
+    # repeatedly failed to acquire jobs. The artifact gate still requires
     # the real built kext executable and its SHA-256.
-    runs-on: macos-14
+    runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
